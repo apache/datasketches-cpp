@@ -74,6 +74,7 @@ target_sources(common_test
     hash_test.cpp
     serde_test.cpp
     inv_pow2_test.cpp
+    random_bit_test.cpp
 )
 
 # now the integration test part
