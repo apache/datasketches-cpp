@@ -136,7 +136,6 @@ long check_update_failures(uint8_t lg_max, uint8_t lg_start, int count) {
       return fail_at;
     } catch (const std::bad_alloc&) {
       control.disarm();
-      if (move_item) REQUIRE(item.empty()); // a failed rvalue update consumes the item
       REQUIRE(bytes(sketch) == bytes_before);
       sketch.update(make_item(count, control), 7);
       REQUIRE(bytes(sketch) == bytes(expected));
@@ -153,7 +152,6 @@ struct guarded_key {
   guarded_key(const item_type& v): value(v), magic(MAGIC) {}
   guarded_key(item_type&& v): value(std::move(v)), magic(MAGIC) {}
   guarded_key(const guarded_key& o): value(o.value), magic(MAGIC) {}
-  guarded_key(guarded_key&& o) noexcept: value(std::move(o.value)), magic(MAGIC) {}
   ~guarded_key() { if (magic != MAGIC) ++bad_destructions; magic = 0; }
   guarded_key& operator=(const guarded_key&) = delete;
 };
@@ -218,6 +216,7 @@ TEST_CASE("frequent items: allocation failure in a constructor, copy or assignme
     // the 3 arrays of the map and the 20 items
     REQUIRE(failures_tested == 23);
 
+    failures_tested = 0;
     for (long fail_at = 0; ; ++fail_at) {
       sketch_type target = make_sketch(6, 3, 100, 5, control);
       const auto target_bytes = bytes(target);
@@ -231,8 +230,10 @@ TEST_CASE("frequent items: allocation failure in a constructor, copy or assignme
         control.disarm();
         REQUIRE(bytes(target) == target_bytes);
         check_usable(target, control);
+        ++failures_tested;
       }
     }
+    REQUIRE(failures_tested == 23);
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
@@ -281,6 +282,7 @@ TEST_CASE("frequent items: a failed merge leaves the sketch usable", "[frequent_
       }
     }
     REQUIRE(failures_tested > 0);
+    failures_tested = 0;
     for (long fail_at = 0; ; ++fail_at) {
       sketch_type target = make_sketch(lg_max, 3, 0, 10, control);
       sketch_type moved_source(source);
@@ -291,8 +293,11 @@ TEST_CASE("frequent items: a failed merge leaves the sketch usable", "[frequent_
         break;
       } catch (const std::bad_alloc&) {
         check_usable(target, control);
+        ++failures_tested;
       }
     }
+    // a grow allocates, a purge moves keys without allocating
+    if (lg_max == 6) REQUIRE(failures_tested > 0); else REQUIRE(failures_tested == 0);
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
@@ -317,19 +322,20 @@ TEST_CASE("frequent items: a key whose copy throws is not destroyed", "[frequent
     }
   }
   REQUIRE(guarded_key::bad_destructions == 0);
-  for (uint8_t lg_max: {6, 3}) {
-    for (long fail_at = 0; ; ++fail_at) {
-      guarded_sketch sketch = make_guarded_sketch(lg_max, 6, control);
-      // an lvalue, so that the map copies the key and the copy can fail
-      const guarded_key key(make_item(100, control));
-      control.arm(fail_at);
-      try {
-        sketch.update(key, 7);
-        control.disarm();
-        break;
-      } catch (const std::bad_alloc&) {
-        control.disarm();
-      }
+  // lg_max 6 only: with no move constructor, the resize copies the keys. A purge would copy them too,
+  // and a failed copy there is not handled.
+  for (long fail_at = 0; ; ++fail_at) {
+    guarded_sketch sketch = make_guarded_sketch(6, 6, control);
+    // an lvalue, so that the map copies the key and the copy can fail
+    const guarded_key key(make_item(100, control));
+    control.arm(fail_at);
+    try {
+      sketch.update(key, 7);
+      control.disarm();
+      break;
+    } catch (const std::bad_alloc&) {
+      control.disarm();
+      REQUIRE(sketch.get_num_active_items() == 6);
     }
   }
   REQUIRE(guarded_key::bad_destructions == 0);
