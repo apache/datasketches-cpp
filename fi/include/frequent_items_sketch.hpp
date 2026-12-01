@@ -76,6 +76,10 @@ public:
    */
   explicit frequent_items_sketch(uint8_t lg_max_map_size, uint8_t lg_start_map_size = LG_MIN_MAP_SIZE,
       const E& equal = E(), const A& allocator = A());
+  frequent_items_sketch(const frequent_items_sketch& other) = default;
+  frequent_items_sketch(frequent_items_sketch&& other) = default;
+  frequent_items_sketch& operator=(const frequent_items_sketch& other);
+  frequent_items_sketch& operator=(frequent_items_sketch&& other) = default;
 
   /**
    * Update this sketch with an item and a positive weight (frequency count).
@@ -326,9 +330,9 @@ private:
   // in C++ and Java to indicate an empty sketch, therefore both are set for compatibility with
   // the historical binary format, and either one is accepted on read. No other flag bits are defined.
   enum flags { IS_EMPTY_1 = 0, IS_EMPTY_2 = 2 };
-  reverse_purge_hash_map<T, W, H, E, A> map;
   W total_weight;
   W offset;
+  reverse_purge_hash_map<T, W, H, E, A> map;
   static void check_preamble_longs(uint8_t preamble_longs, uint8_t flags_byte);
   static void check_total_weight(W total_weight);
   static void check_serial_version(uint8_t serial_version);
