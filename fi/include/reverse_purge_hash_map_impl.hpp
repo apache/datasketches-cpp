@@ -350,7 +350,7 @@ void reverse_purge_hash_map<K, V, H, E, A>::resize(uint8_t lg_new_size) {
 
 template<typename K, typename V, typename H, typename E, typename A>
 V reverse_purge_hash_map<K, V, H, E, A>::purge() {
-  // Sample at most the capacity, as datasketches-java does, so the median matches.
+  // num_active_ is capacity + 1 here; sample only the capacity so the offset matches Java, Go and Rust.
   const uint32_t limit = std::min(std::min(MAX_SAMPLE_SIZE, get_capacity()), num_active_);
   uint32_t num_samples = 0;
   uint32_t i = 0;
