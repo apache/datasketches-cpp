@@ -158,6 +158,7 @@ auto frequent_items_sketch<T, W, H, E, A>::get_frequent_items(frequent_items_err
 template<typename T, typename W, typename H, typename E, typename A>
 auto frequent_items_sketch<T, W, H, E, A>::get_frequent_items(frequent_items_error_type err_type, W threshold) const -> vector_row {
   vector_row items(map.get_allocator());
+  threshold = std::max(threshold, offset);
   for (auto it: map) {
     const W lb = it.second;
     const W ub = it.second + offset;
