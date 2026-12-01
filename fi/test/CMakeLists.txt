@@ -40,6 +40,7 @@ target_sources(fi_test
     reverse_purge_hash_map_test.cpp
     frequent_items_sketch_test.cpp
     frequent_items_sketch_custom_type_test.cpp
+    frequent_items_sketch_allocation_failure_test.cpp
 )
 
 if (SERDE_COMPAT)

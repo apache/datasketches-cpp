@@ -53,16 +53,16 @@ template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::update(const T& item, W weight) {
   check_weight(weight);
   if (weight == 0) { return; }
-  total_weight += weight;
   offset += map.adjust_or_insert(item, weight);
+  total_weight += weight;
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::update(T&& item, W weight) {
   check_weight(weight);
   if (weight == 0) { return; }
-  total_weight += weight;
   offset += map.adjust_or_insert(std::move(item), weight);
+  total_weight += weight;
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
