@@ -144,12 +144,18 @@ TEST_CASE("frequent items: threshold below the maximum error is raised to it", "
   // threshold 0 is raised to 1, so item 8 (lower bound 1) is not returned
   auto items = sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES, 0);
   REQUIRE(items.empty());
-  REQUIRE(items.size() == sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES).size());
+  REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES).empty());
 
-  // item 8 has upper bound 2, which is above 1
   items = sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 0);
   REQUIRE(items.size() == 1);
   REQUIRE(items[0].get_item() == 8);
+
+  // thresholds above the maximum error are used as given
+  sketch.update(8); // item 8 now has lower bound 2
+  REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES, 1).size() == 1);
+  REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES, 2).empty());
+  REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 2).size() == 1);
+  REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 3).empty());
 }
 
 TEST_CASE("frequent items: purge clearing all counters is not empty", "[frequent_items_sketch]") {
