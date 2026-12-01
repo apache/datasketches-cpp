@@ -223,15 +223,14 @@ TEST_CASE("frequent items: purge median over exactly the capacity counts, as jav
 }
 
 TEST_CASE("frequent items: purge at 2048 slots samples 1024 counts", "[frequent_items_sketch]") {
-  // Home slot in [400, 1200) gives weight 10, else 1. Values from datasketches-java 028462110.
+  // Many distinct weights, so the median depends on the sample size. Values from datasketches-java 028462110.
   frequent_items_sketch<int64_t, int64_t, identity_hash> sketch(11);
   for (int64_t i = 1; i <= 1537; ++i) {
-    const uint64_t home = fmix64(i) & 2047;
-    sketch.update(i, (home >= 400 && home < 1200) ? 10 : 1);
+    sketch.update(i, static_cast<int64_t>((fmix64(i) >> 20) % 1000) + 1);
   }
-  REQUIRE(sketch.get_maximum_error() == 10);
-  REQUIRE(sketch.get_num_active_items() == 0);
-  REQUIRE(sketch.get_total_weight() == 6865);
+  REQUIRE(sketch.get_maximum_error() == 517);
+  REQUIRE(sketch.get_num_active_items() == 758);
+  REQUIRE(sketch.get_total_weight() == 784431);
 }
 
 TEST_CASE("frequent items: reset", "[frequent_items_sketch]") {
