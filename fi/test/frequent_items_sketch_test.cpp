@@ -207,7 +207,7 @@ TEST_CASE("frequent items: purge median samples at most the capacity, as java", 
 }
 
 TEST_CASE("frequent items: purge median over exactly the capacity counts, as java", "[frequent_items_sketch]") {
-  // One count fewer than the capacity, or all 7 counts, would give offset 40.
+  // Item 3 is large, so a sample of 5 or 7 counts gives a different offset than 6.
   frequent_items_sketch<int64_t, int64_t, identity_hash> sketch(3);
   sketch.update(1, 10);
   sketch.update(2, 1);
