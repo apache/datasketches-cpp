@@ -602,6 +602,9 @@ private:
                      uint8_t* memory,
                      const A& allocator);
 
+  // checks the header of a non-empty image before its bit array is read
+  static void check_non_empty_header(uint8_t prelongs, uint16_t num_hashes, uint64_t num_bits);
+
   static bloom_filter_alloc internal_deserialize_or_wrap(void* bytes,
                                                          size_t length_bytes,
                                                          bool read_only,
