@@ -20,6 +20,7 @@
 #include <catch2/catch.hpp>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <new>
 #include <string>
 #include <utility>
@@ -134,11 +135,42 @@ long check_update_failures(uint8_t lg_max, uint8_t lg_start, int count) {
       return fail_at;
     } catch (const std::bad_alloc&) {
       control.disarm();
+      if (move_item) REQUIRE(item.empty()); // a failed rvalue update consumes the item
       REQUIRE(bytes(sketch) == bytes_before);
       sketch.update(make_item(count, control), 7);
       REQUIRE(bytes(sketch) == bytes(expected));
     }
   }
+}
+
+// a key that counts destructions of keys whose copy never finished
+struct guarded_key {
+  static constexpr uint64_t MAGIC = 0x5afe5afe5afe5afeULL;
+  static long bad_destructions;
+  item_type value;
+  uint64_t magic;
+  guarded_key(const item_type& v): value(v), magic(MAGIC) {}
+  guarded_key(item_type&& v): value(std::move(v)), magic(MAGIC) {}
+  guarded_key(const guarded_key& o): value(o.value), magic(MAGIC) {}
+  guarded_key(guarded_key&& o) noexcept: value(std::move(o.value)), magic(MAGIC) {}
+  ~guarded_key() { if (magic != MAGIC) ++bad_destructions; magic = 0; }
+  guarded_key& operator=(const guarded_key&) = delete;
+};
+long guarded_key::bad_destructions = 0;
+
+struct guarded_hash {
+  size_t operator()(const guarded_key& k) const { return item_hash()(k.value); }
+};
+struct guarded_equal {
+  bool operator()(const guarded_key& a, const guarded_key& b) const { return a.value == b.value; }
+};
+using guarded_sketch = frequent_items_sketch<guarded_key, uint64_t, guarded_hash, guarded_equal,
+    failing_allocator<guarded_key>>;
+
+guarded_sketch make_guarded_sketch(uint8_t lg_max, int count, allocation_control& control) {
+  guarded_sketch sketch(lg_max, 3, guarded_equal(), failing_allocator<guarded_key>(control));
+  for (int i = 0; i < count; ++i) sketch.update(guarded_key(make_item(i, control)), i % 3 + 1);
+  return sketch;
 }
 
 } // namespace
@@ -260,6 +292,100 @@ TEST_CASE("frequent items: a failed merge leaves the sketch usable", "[frequent_
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("frequent items: a key whose copy throws is not destroyed", "[frequent_items_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  guarded_key::bad_destructions = 0;
+  allocation_control control;
+  {
+    const guarded_sketch source = make_guarded_sketch(6, 20, control);
+    for (long fail_at = 0; ; ++fail_at) {
+      control.arm(fail_at);
+      try {
+        guarded_sketch copy(source);
+        control.disarm();
+        break;
+      } catch (const std::bad_alloc&) {
+        control.disarm();
+      }
+    }
+  }
+  REQUIRE(guarded_key::bad_destructions == 0);
+  for (uint8_t lg_max: {6, 3}) {
+    for (long fail_at = 0; ; ++fail_at) {
+      guarded_sketch sketch = make_guarded_sketch(lg_max, 6, control);
+      control.arm(fail_at);
+      try {
+        sketch.update(guarded_key(make_item(100, control)), 7);
+        control.disarm();
+        break;
+      } catch (const std::bad_alloc&) {
+        control.disarm();
+      }
+    }
+  }
+  REQUIRE(guarded_key::bad_destructions == 0);
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("frequent items: an update that needs no allocation succeeds when every allocation fails",
+    "[frequent_items_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  allocation_control control;
+  {
+    // 3 is already in the sketch
+    sketch_type expected = make_sketch(6, 3, 0, 5, control);
+    sketch_type sketch = make_sketch(6, 3, 0, 5, control);
+    const item_type fresh = make_item(50, control);
+    const item_type key = make_item(3, control);
+    expected.update(key, 4);
+    control.arm(0);
+    sketch.update(fresh, 0); // zero weight returns before the map and copies nothing
+    sketch.update(key, 4); // the key is found, so the map copies nothing
+    control.disarm();
+    REQUIRE(bytes(sketch) == bytes(expected));
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+namespace {
+
+// const members make copy and move assignment unusable, like std::pmr::polymorphic_allocator
+template<typename T>
+struct non_assignable_allocator {
+  using value_type = T;
+  const int tag = 0;
+  non_assignable_allocator() = default;
+  template<typename U> non_assignable_allocator(const non_assignable_allocator<U>&) {}
+  T* allocate(std::size_t n) { return std::allocator<T>().allocate(n); }
+  void deallocate(T* p, std::size_t n) { std::allocator<T>().deallocate(p, n); }
+};
+template<typename T, typename U>
+bool operator==(const non_assignable_allocator<T>&, const non_assignable_allocator<U>&) { return true; }
+template<typename T, typename U>
+bool operator!=(const non_assignable_allocator<T>&, const non_assignable_allocator<U>&) { return false; }
+
+struct non_assignable_equal {
+  const int tag = 0;
+  bool operator()(int a, int b) const { return a == b; }
+};
+
+} // namespace
+
+TEST_CASE("frequent items: a non-assignable allocator and equality functor", "[frequent_items_sketch]") {
+  using sketch = frequent_items_sketch<int, uint64_t, std::hash<int>, non_assignable_equal,
+      non_assignable_allocator<int>>;
+  // the map grows from 8 to 256 slots, so resize() runs
+  sketch s(10, 3, non_assignable_equal(), non_assignable_allocator<int>());
+  for (int i = 0; i < 100; ++i) s.update(i);
+  REQUIRE(s.get_num_active_items() == 100);
+  REQUIRE(s.get_total_weight() == 100);
+  REQUIRE(s.get_estimate(42) == 1);
 }
 
 } /* namespace datasketches */

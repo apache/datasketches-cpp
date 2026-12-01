@@ -91,6 +91,7 @@ public:
    * Update this sketch with an item and a positive weight (frequency count).
    * If cross-language portability is required, callers should ensure that
    * the input string uses a compatible encoding (valid UTF-8).
+   * The item is moved from even if the call throws.
    * @param item for which the weight should be increased (rvalue)
    * @param weight the amount by which the weight of the item should be increased
    * A count of zero is a no-op, and a negative count will throw an exception.

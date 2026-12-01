@@ -344,8 +344,12 @@ void reverse_purge_hash_map<K, V, H, E, A>::resize(uint8_t lg_new_size) {
       resized.adjust_or_insert(std::move(keys_[i]), values_[i]);
     }
   }
-  // the old arrays and the moved-from keys go to resized, which frees them
-  *this = std::move(resized);
+  // equal_ and allocator_ may not be assignable, so swap only the buffers
+  std::swap(lg_cur_size_, resized.lg_cur_size_);
+  std::swap(num_active_, resized.num_active_);
+  std::swap(keys_, resized.keys_);
+  std::swap(values_, resized.values_);
+  std::swap(states_, resized.states_);
 }
 
 template<typename K, typename V, typename H, typename E, typename A>
