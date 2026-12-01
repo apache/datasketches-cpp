@@ -150,7 +150,7 @@ TEST_CASE("frequent items: threshold below the maximum error is raised to it", "
   REQUIRE(items.size() == 1);
   REQUIRE(items[0].get_item() == 8);
 
-  // thresholds above the maximum error are used as given
+  // thresholds at or above the maximum error are used as given
   sketch.update(8); // item 8 now has lower bound 2
   REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES, 1).size() == 1);
   REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES, 2).empty());
