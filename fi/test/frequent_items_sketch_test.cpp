@@ -156,6 +156,12 @@ TEST_CASE("frequent items: threshold below the maximum error is raised to it", "
   REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES, 2).empty());
   REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 2).size() == 1);
   REQUIRE(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 3).empty());
+
+  // any threshold below the maximum error is raised, not only 0
+  frequent_items_sketch<int64_t, uint64_t, identity_hash> sketch2(3);
+  for (int64_t i = 1; i <= 8; ++i) sketch2.update(i, 2);
+  REQUIRE(sketch2.get_maximum_error() == 2);
+  REQUIRE(sketch2.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES, 1).empty());
 }
 
 TEST_CASE("frequent items: purge clearing all counters is not empty", "[frequent_items_sketch]") {
