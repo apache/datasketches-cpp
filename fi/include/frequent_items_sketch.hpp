@@ -91,7 +91,7 @@ public:
    * Update this sketch with an item and a positive weight (frequency count).
    * If cross-language portability is required, callers should ensure that
    * the input string uses a compatible encoding (valid UTF-8).
-   * The item is moved from even if the call throws.
+   * The item may be moved from, even if the call throws.
    * @param item for which the weight should be increased (rvalue)
    * @param weight the amount by which the weight of the item should be increased
    * A count of zero is a no-op, and a negative count will throw an exception.
@@ -326,9 +326,9 @@ private:
   // in C++ and Java to indicate an empty sketch, therefore both are set for compatibility with
   // the historical binary format, and either one is accepted on read. No other flag bits are defined.
   enum flags { IS_EMPTY_1 = 0, IS_EMPTY_2 = 2 };
+  reverse_purge_hash_map<T, W, H, E, A> map;
   W total_weight;
   W offset;
-  reverse_purge_hash_map<T, W, H, E, A> map;
   static void check_preamble_longs(uint8_t preamble_longs, uint8_t flags_byte);
   static void check_total_weight(W total_weight);
   static void check_serial_version(uint8_t serial_version);

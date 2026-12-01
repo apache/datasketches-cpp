@@ -175,7 +175,7 @@ guarded_sketch make_guarded_sketch(uint8_t lg_max, int count, allocation_control
 
 } // namespace
 
-TEST_CASE("frequent items: allocation failure in a constructor", "[frequent_items_sketch]") {
+TEST_CASE("frequent items: allocation failure in a constructor, copy or assignment", "[frequent_items_sketch]") {
   test_allocator_total_bytes = 0;
   test_allocator_net_allocations = 0;
   allocation_control control;
@@ -219,6 +219,7 @@ TEST_CASE("frequent items: allocation failure in a constructor", "[frequent_item
 
     for (long fail_at = 0; ; ++fail_at) {
       sketch_type target = make_sketch(6, 3, 100, 5, control);
+      const auto target_bytes = bytes(target);
       control.arm(fail_at);
       try {
         target = source;
@@ -226,6 +227,8 @@ TEST_CASE("frequent items: allocation failure in a constructor", "[frequent_item
         REQUIRE(bytes(target) == source_bytes);
         break;
       } catch (const std::bad_alloc&) {
+        control.disarm();
+        REQUIRE(bytes(target) == target_bytes);
         check_usable(target, control);
       }
     }
@@ -243,7 +246,7 @@ TEST_CASE("frequent items: a failed update leaves the sketch unchanged", "[frequ
     for (int count: {2, 6}) {
       CAPTURE(lg_max, count);
       REQUIRE(check_update_failures<false>(lg_max, 3, count) > 0);
-      REQUIRE(check_update_failures<true>(lg_max, 3, count) >= 0);
+      check_update_failures<true>(lg_max, 3, count); // the helper checks each failure
     }
   }
   // lvalue: the item copy and the 3 arrays of the larger map. rvalue: the 3 arrays
@@ -316,9 +319,11 @@ TEST_CASE("frequent items: a key whose copy throws is not destroyed", "[frequent
   for (uint8_t lg_max: {6, 3}) {
     for (long fail_at = 0; ; ++fail_at) {
       guarded_sketch sketch = make_guarded_sketch(lg_max, 6, control);
+      // an lvalue, so that the map copies the key and the copy can fail
+      const guarded_key key(make_item(100, control));
       control.arm(fail_at);
       try {
-        sketch.update(guarded_key(make_item(100, control)), 7);
+        sketch.update(key, 7);
         control.disarm();
         break;
       } catch (const std::bad_alloc&) {

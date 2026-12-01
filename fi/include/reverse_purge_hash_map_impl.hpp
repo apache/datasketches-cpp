@@ -65,8 +65,7 @@ template<typename K, typename V, typename H, typename E, typename A>
 reverse_purge_hash_map<K, V, H, E, A>::reverse_purge_hash_map(const reverse_purge_hash_map<K, V, H, E, A>& other):
 reverse_purge_hash_map(other.lg_cur_size_, other.lg_max_size_, other.equal_, other.allocator_)
 {
-  // if a key copy throws, the destructor destroys the keys of slots with states_ > 0,
-  // so set the state only after the key is copied
+  // the destructor stops after num_active_ keys, so count a key only once it is built
   const uint32_t size = 1 << lg_cur_size_;
   for (uint32_t i = 0; i < size && num_active_ < other.num_active_; i++) {
     if (other.states_[i] > 0) {
@@ -336,7 +335,7 @@ V reverse_purge_hash_map<K, V, H, E, A>::resize_or_purge_if_needed(uint32_t new_
 
 template<typename K, typename V, typename H, typename E, typename A>
 void reverse_purge_hash_map<K, V, H, E, A>::resize(uint8_t lg_new_size) {
-  // if an allocation fails, this map is unchanged
+  // an allocation failure leaves this map unchanged; key moves, hashes and comparisons must not throw
   reverse_purge_hash_map resized(lg_new_size, lg_max_size_, equal_, allocator_);
   const uint32_t size = 1 << lg_cur_size_;
   for (uint32_t i = 0; i < size; i++) {
@@ -346,7 +345,6 @@ void reverse_purge_hash_map<K, V, H, E, A>::resize(uint8_t lg_new_size) {
   }
   // equal_ and allocator_ may not be assignable, so swap only the buffers
   std::swap(lg_cur_size_, resized.lg_cur_size_);
-  std::swap(num_active_, resized.num_active_);
   std::swap(keys_, resized.keys_);
   std::swap(values_, resized.values_);
   std::swap(states_, resized.states_);
