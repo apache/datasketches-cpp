@@ -19,6 +19,7 @@
 
 #include "hll.hpp"
 
+#include <cstring>
 #include <exception>
 #include <sstream>
 #include <stdexcept>
@@ -210,6 +211,26 @@ TEST_CASE("hll array: check corrupt stream", "[hll_array]") {
   // should work fine despite the corruption
   ss.seekp(hll_constants::LG_ARR_BYTE);
   ss.put((char)tmp);
+}
+
+
+TEST_CASE("hll array: aux count is checked against the target type", "[hll_array]") {
+  for (const target_hll_type type : {HLL_6, HLL_8}) {
+    hll_sketch sk(8, type);
+    for (int i = 0; i < 1000; ++i) sk.update(i);
+    auto bytes = sk.serialize_compact();
+    const uint32_t aux_count = 1;
+    std::memcpy(bytes.data() + hll_constants::AUX_COUNT_INT, &aux_count, sizeof(aux_count));
+    // one compact aux entry after the registers: slot 1, value 20
+    const uint32_t aux_entry = (20u << 26) | 1u;
+    const uint8_t* entry_bytes = reinterpret_cast<const uint8_t*>(&aux_entry);
+    bytes.insert(bytes.end(), entry_bytes, entry_bytes + sizeof(aux_entry));
+
+    REQUIRE_THROWS_AS(hll_sketch::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+    std::stringstream ss;
+    ss.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    REQUIRE_THROWS_AS(hll_sketch::deserialize(ss), std::invalid_argument);
+  }
 }
 
 } /* namespace datasketches */

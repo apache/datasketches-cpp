@@ -67,7 +67,7 @@ public:
   /**
    * Constructor
    * @param k controls the size and error of the sketch.
-   * @param dim dimension of the input domain
+   * @param dim dimension of the input domain, at least 1
    * @param kernel to use by this instance
    * @param allocator to use by this instance
    */
@@ -220,6 +220,8 @@ private:
   static void check_serial_version(uint8_t serial_version);
   static void check_family_id(uint8_t family_id, uint8_t serial_version);
   static void check_header_validity(uint8_t preamble_ints, uint8_t flags_byte, uint8_t serial_version);
+  static void check_dim(uint32_t dim);
+  static void check_level_size(uint32_t level_size, int64_t num_to_read);
 
   density_sketch(uint16_t k, uint32_t dim, uint32_t num_retained, uint64_t n, Levels&& levels,
                  const Kernel& kernel = Kernel());

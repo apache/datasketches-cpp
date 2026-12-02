@@ -128,11 +128,12 @@ HllArray<A>* HllArray<A>::newHll(const void* bytes, size_t len, const A& allocat
   uint32_t numAtCurMin, auxCount;
   std::memcpy(&numAtCurMin, data + hll_constants::CUR_MIN_COUNT_INT, sizeof(int));
   std::memcpy(&auxCount, data + hll_constants::AUX_COUNT_INT, sizeof(int));
+  checkAuxCount(auxCount, tgtHllType);
 
   AuxHashMap<A>* auxHashMap = nullptr;
   typedef std::unique_ptr<AuxHashMap<A>, std::function<void(AuxHashMap<A>*)>> aux_hash_map_ptr;
   aux_hash_map_ptr aux_ptr;
-  if (auxCount > 0) { // necessarily TgtHllType == HLL_4
+  if (auxCount > 0) { // TgtHllType == HLL_4, see checkAuxCount()
     uint8_t auxLgIntArrSize = data[4];
     const size_t offset = hll_constants::HLL_BYTE_ARR_START + arrayBytes;
     const uint8_t* auxDataStart = data + offset;
@@ -200,12 +201,13 @@ HllArray<A>* HllArray<A>::newHll(std::istream& is, const A& allocator) {
 
   const auto numAtCurMin = read<uint32_t>(is);
   const auto auxCount = read<uint32_t>(is);
+  checkAuxCount(auxCount, tgtHllType);
   sketch->putNumAtCurMin(numAtCurMin);
   
   read(is, sketch->hllByteArr_.data(), sketch->getHllByteArrBytes());
   if (tgtHllType == HLL_8) { checkHll8Registers(sketch->hllByteArr_.data(), sketch->getHllByteArrBytes()); }
 
-  if (auxCount > 0) { // necessarily TgtHllType == HLL_4
+  if (auxCount > 0) { // TgtHllType == HLL_4, see checkAuxCount()
     uint8_t auxLgIntArrSize = listHeader[4];
     AuxHashMap<A>* auxHashMap = AuxHashMap<A>::deserialize(is, lgK, auxCount, auxLgIntArrSize, comapctFlag, allocator);
     ((Hll4Array<A>*)sketch)->putAuxHashMap(auxHashMap);
@@ -214,6 +216,14 @@ HllArray<A>* HllArray<A>::newHll(std::istream& is, const A& allocator) {
   if (!is.good()) { throw std::runtime_error("error reading from std::istream"); } 
 
   return sketch_ptr.release();
+}
+
+template<typename A>
+void HllArray<A>::checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType) {
+  // only HLL_4 has an aux map
+  if (auxCount > 0 && tgtHllType != HLL_4) {
+    throw std::invalid_argument("Possible corruption: aux entries in a non-HLL_4 image");
+  }
 }
 
 template<typename A>
