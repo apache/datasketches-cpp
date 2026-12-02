@@ -78,6 +78,8 @@ public:
   using allocator_type = Allocator;
 
   static const uint16_t DEFAULT_K = 200;
+  static const uint16_t MIN_K = 10;
+  static const uint16_t MAX_K = 32767; // the Java implementation stores k as a signed short
 
   using W = typename std::conditional<std::is_same<T, double>::value, uint64_t, uint32_t>::type;
 
@@ -121,7 +123,7 @@ public:
   /**
    * Constructor.
    * Storage for centroids and buffered values is allocated as it fills, see reserve().
-   * @param k affects the size of the sketch and its estimation error
+   * @param k affects the size of the sketch and its estimation error, from MIN_K to MAX_K
    * @param allocator used to allocate memory
    */
   explicit tdigest(uint16_t k = DEFAULT_K, const Allocator& allocator = Allocator());

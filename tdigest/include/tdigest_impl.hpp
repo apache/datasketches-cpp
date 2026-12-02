@@ -56,8 +56,8 @@ inline void check_non_zero(T value, const char* name) {
 // weights as floating point. Converting an out-of-range value (NaN, a
 // negative, a huge one) to an integer is not valid, so check first.
 inline uint16_t checked_compat_k(double k) {
-  if (!(k >= 10 && k <= 65535)) {
-    throw std::invalid_argument("Possible corruption: k must be in [10, 65535]");
+  if (!(k >= 10 && k <= 32767)) {
+    throw std::invalid_argument("Possible corruption: k must be in [10, 32767]");
   }
   return static_cast<uint16_t>(k);
 }
@@ -822,7 +822,9 @@ centroids_(std::move(centroids)),
 centroids_weight_(weight),
 buffer_(std::move(buffer))
 {
-  if (k < 10) throw std::invalid_argument("k must be at least 10");
+  if (k < MIN_K || k > MAX_K) {
+    throw std::invalid_argument("k must be from " + std::to_string(MIN_K) + " to " + std::to_string(MAX_K) + ": " + std::to_string(k));
+  }
   const size_t fudge = k < 30 ? 30 : 10;
   centroids_capacity_ = 2 * k_ + fudge;
   // centroids_ and buffer_ grow as they fill (see update() and reserve_centroids()) instead of being reserved

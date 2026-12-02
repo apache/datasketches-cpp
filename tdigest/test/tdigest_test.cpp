@@ -833,7 +833,7 @@ TEST_CASE("deserialize reference implementation format checks k and weights", "[
     REQUIRE(td.get_total_weight() == 3);
   }
   SECTION("rejects an invalid k") {
-    const double k = GENERATE(std::numeric_limits<double>::quiet_NaN(), -100.0, 5.0, 1e6);
+    const double k = GENERATE(std::numeric_limits<double>::quiet_NaN(), -100.0, 5.0, 32768.0, 1e6);
     CAPTURE(k);
     REQUIRE_THROWS_AS(deserialize_image(reference_image(k, 1), stream), std::invalid_argument);
   }
@@ -894,6 +894,26 @@ TEST_CASE("quantile tails stay finite for an image spanning the range of double"
     CAPTURE(rank);
     REQUIRE(std::isfinite(image.get_quantile(rank)));
   }
+}
+
+TEST_CASE("k is limited to the range the Java implementation supports", "[tdigest]") {
+  REQUIRE(tdigest_double(tdigest_double::MIN_K).get_k() == 10);
+  REQUIRE(tdigest_double(tdigest_double::MAX_K).get_k() == 32767);
+  REQUIRE_THROWS_AS(tdigest_double(9), std::invalid_argument);
+  REQUIRE_THROWS_AS(tdigest_double(32768), std::invalid_argument);
+  REQUIRE_THROWS_AS(tdigest_double(65535), std::invalid_argument);
+
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  tdigest_double td(100);
+  td.update(1.0);
+  td.update(2.0);
+  auto bytes = td.serialize();
+  const size_t k_offset = 3;
+  write_bytes(bytes, k_offset, static_cast<uint16_t>(32768));
+  REQUIRE_THROWS_AS(deserialize_image(bytes, stream), std::invalid_argument);
+  write_bytes(bytes, k_offset, static_cast<uint16_t>(32767));
+  REQUIRE(deserialize_image(bytes, stream).get_k() == 32767);
 }
 
 } /* namespace datasketches */
