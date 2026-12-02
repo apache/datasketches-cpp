@@ -530,6 +530,15 @@ TEST_CASE("density sketch: level sizes and dimension are checked on deserialize"
     check(bytes);
   }
 
+  SECTION("no retained items in a non-empty sketch") {
+    auto bytes = valid;
+    const size_t num_retained_offset = 12;
+    const uint32_t num_retained = 0;
+    std::memcpy(bytes.data() + num_retained_offset, &num_retained, sizeof(num_retained));
+    bytes.resize(header_size);
+    check(bytes);
+  }
+
   SECTION("dimension 0") {
     auto bytes = valid;
     const uint32_t dim = 0;

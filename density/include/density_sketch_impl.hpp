@@ -287,6 +287,7 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(std::istream& is, c
 
   check_dim(dim);
   const auto num_retained = read<uint32_t>(is);
+  check_num_retained(num_retained);
   const auto n = read<uint64_t>(is);
 
   // levels arrays
@@ -349,6 +350,7 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
   ensure_minimum_memory(size, PREAMBLE_INTS_LONG * sizeof(uint32_t));
   uint32_t num_retained;
   ptr += copy_from_mem(ptr, num_retained);
+  check_num_retained(num_retained);
   uint64_t n;
   ptr += copy_from_mem(ptr, n);
 
@@ -388,6 +390,13 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
 template<typename T, typename K, typename A>
 void density_sketch<T, K, A>::check_dim(uint32_t dim) {
   if (dim == 0) throw std::invalid_argument("dimension must be at least 1");
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_num_retained(uint32_t num_retained) {
+  if (num_retained == 0) {
+    throw std::invalid_argument("Possible corruption: a non-empty sketch must retain at least one item");
+  }
 }
 
 template<typename T, typename K, typename A>
