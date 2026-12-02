@@ -29,6 +29,9 @@ template<typename A>
 class AuxHashMap;
 
 template<typename A>
+class Hll4Array;
+
+template<typename A>
 class HllArray : public HllSketchImpl<A> {
   public:
     using vector_bytes = std::vector<uint8_t, typename std::allocator_traits<A>::template rebind_alloc<uint8_t>>;
@@ -90,6 +93,8 @@ class HllArray : public HllSketchImpl<A> {
     // an HLL_8 register holds a value from 0 to 63
     static void checkHll8Registers(const uint8_t* registers, uint32_t numRegisters);
     static void checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType);
+    static void checkHll4Aux(const Hll4Array<A>& sketch, uint8_t lgK, uint8_t curMin,
+        const AuxHashMap<A>* auxHashMap, uint32_t auxCount);
 
     virtual AuxHashMap<A>* getAuxHashMap() const;
 

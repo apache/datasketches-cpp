@@ -40,6 +40,7 @@ class CouponList : public HllSketchImpl<A> {
 
     static CouponList* newList(const void* bytes, size_t len, const A& allocator);
     static CouponList* newList(std::istream& is, const A& allocator);
+    static void checkListCoupons(const uint32_t* coupons, uint32_t couponCount);
     virtual vector_bytes serialize(bool compact, unsigned header_size_bytes) const;
     virtual void serialize(std::ostream& os, bool compact) const;
 

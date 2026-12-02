@@ -215,4 +215,80 @@ TEST_CASE("coupon hash set: reports truncated stream reads", "[coupon_hash_set]"
   REQUIRE_THROWS_AS(deserialize_set(image, true), std::runtime_error);
 }
 
+static uint32_t get_set_slot(const hll_sketch::vector_bytes& image, size_t i) {
+  uint32_t coupon;
+  std::memcpy(&coupon, image.data() + hll_constants::HASH_SET_INT_ARR_START + i * sizeof(coupon), sizeof(coupon));
+  return coupon;
+}
+
+static void set_set_slot(hll_sketch::vector_bytes& image, size_t i, uint32_t coupon) {
+  std::memcpy(image.data() + hll_constants::HASH_SET_INT_ARR_START + i * sizeof(coupon), &coupon, sizeof(coupon));
+}
+
+TEST_CASE("coupon hash set: validates coupons in updatable tables", "[coupon_hash_set]") {
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  auto image = make_updatable_set(8, 20);
+  const size_t num_slots = (image.size() - hll_constants::HASH_SET_INT_ARR_START) / sizeof(uint32_t);
+  size_t occupied = num_slots;
+  size_t empty = num_slots;
+  for (size_t i = 0; i < num_slots; ++i) {
+    if (get_set_slot(image, i) == hll_constants::EMPTY) {
+      if (empty == num_slots) empty = i;
+    } else if (occupied == num_slots) {
+      occupied = i;
+    }
+  }
+  REQUIRE(occupied < num_slots);
+  REQUIRE(empty < num_slots);
+
+  SECTION("rejects an empty flag with a non-zero count") {
+    image[hll_constants::FLAGS_BYTE] |= hll_constants::EMPTY_FLAG_MASK;
+    REQUIRE_THROWS_AS(deserialize_set(image, stream), std::invalid_argument);
+  }
+  SECTION("rejects a duplicate coupon") {
+    set_set_slot(image, empty, get_set_slot(image, occupied));
+    set_serialized_count(image, 21);
+    REQUIRE_THROWS_AS(deserialize_set(image, stream), std::invalid_argument);
+  }
+  SECTION("rejects a coupon with no value") {
+    const uint32_t coupon = get_set_slot(image, occupied);
+    REQUIRE(HllUtil<>::getLow26(coupon) != 0);
+    set_set_slot(image, occupied, HllUtil<>::getLow26(coupon));
+    REQUIRE_THROWS_AS(deserialize_set(image, stream), std::invalid_argument);
+  }
+  SECTION("rejects a coupon a lookup cannot reach") {
+    // move a coupon that sits in its home slot to an empty slot elsewhere
+    const uint32_t mask = static_cast<uint32_t>(num_slots - 1);
+    size_t home = num_slots;
+    for (size_t i = 0; i < num_slots; ++i) {
+      const uint32_t coupon = get_set_slot(image, i);
+      if (coupon != hll_constants::EMPTY && (coupon & mask) == i) { home = i; break; }
+    }
+    REQUIRE(home < num_slots);
+    set_set_slot(image, empty, get_set_slot(image, home));
+    set_set_slot(image, home, hll_constants::EMPTY);
+    REQUIRE_THROWS_AS(deserialize_set(image, stream), std::invalid_argument);
+  }
+}
+
+TEST_CASE("coupon hash set: validates coupons in compact images", "[coupon_hash_set]") {
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  auto image = deserialize_set(make_updatable_set(8, 20), false).serialize_compact();
+  REQUIRE(image.size() == hll_constants::HASH_SET_INT_ARR_START + 20 * sizeof(uint32_t));
+
+  SECTION("accepts a valid image") {
+    REQUIRE(deserialize_set(image, stream).get_estimate() == Approx(20).margin(0.5));
+  }
+  SECTION("rejects a duplicate coupon") {
+    set_set_slot(image, 19, get_set_slot(image, 0));
+    REQUIRE_THROWS_AS(deserialize_set(image, stream), std::invalid_argument);
+  }
+  SECTION("rejects a coupon with no value") {
+    set_set_slot(image, 5, HllUtil<>::getLow26(get_set_slot(image, 5)));
+    REQUIRE_THROWS_AS(deserialize_set(image, stream), std::invalid_argument);
+  }
+}
+
 } // namespace datasketches

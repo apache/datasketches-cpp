@@ -1268,6 +1268,16 @@ TEST_CASE("hll malformed shift: preserves rejected image", "[hll_malformed]") {
   }
   const auto image = malformed_shift_image(error);
   allocation_failure failure;
+  if (error != shift_error::empty_slots) {
+    // aux entries that do not match the registers are rejected on deserialization
+    REQUIRE_THROWS_AS(failure_sketch::deserialize(image.data(), image.size(), failing_allocator<uint8_t>(failure)),
+        std::invalid_argument);
+    std::stringstream ss;
+    ss.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+    REQUIRE_THROWS_AS(failure_sketch::deserialize(ss, failing_allocator<uint8_t>(failure)), std::invalid_argument);
+    balance.check_no_leaks();
+    return;
+  }
   {
     auto sketch = failure_sketch::deserialize(image.data(), image.size(), failing_allocator<uint8_t>(failure));
     const auto before = sketch.serialize_updatable();
