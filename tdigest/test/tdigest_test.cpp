@@ -762,4 +762,138 @@ TEST_CASE("get_quantile rejects a rank outside [0, 1]", "[tdigest]") {
   REQUIRE(td.get_quantile(1) == 2);
 }
 
+namespace {
+
+tdigest_double deserialize_image(const std::vector<uint8_t>& bytes, bool stream) {
+  if (!stream) return tdigest_double::deserialize(bytes.data(), bytes.size());
+  std::istringstream is(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()), std::ios::binary);
+  return tdigest_double::deserialize(is);
+}
+
+template<typename T>
+void append_big_endian(std::vector<uint8_t>& bytes, T value) {
+  uint8_t raw[sizeof(T)];
+  std::memcpy(raw, &value, sizeof(T));
+  for (size_t i = sizeof(T); i > 0; --i) bytes.push_back(raw[i - 1]);
+}
+
+// an image in the reference implementation's verbose (double) format
+std::vector<uint8_t> reference_image(double k, double weight) {
+  std::vector<uint8_t> bytes = {0, 0, 0, 1};
+  append_big_endian(bytes, 1.0); // min
+  append_big_endian(bytes, 3.0); // max
+  append_big_endian(bytes, k);
+  append_big_endian(bytes, static_cast<uint32_t>(3));
+  for (double mean: {1.0, 2.0, 3.0}) {
+    append_big_endian(bytes, weight);
+    append_big_endian(bytes, mean);
+  }
+  return bytes;
+}
+
+} // namespace
+
+TEST_CASE("deserialize checks values against min and max", "[tdigest]") {
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  tdigest_double td(100);
+  for (int i = 0; i < 10; ++i) td.update(i);
+
+  SECTION("rejects min above max") {
+    auto bytes = td.serialize();
+    write_bytes(bytes, min_offset, 10.0);
+    REQUIRE_THROWS_AS(deserialize_image(bytes, stream), std::invalid_argument);
+  }
+  SECTION("rejects a centroid mean outside min and max") {
+    auto bytes = td.serialize();
+    write_bytes(bytes, first_centroid_mean_offset, 1e300);
+    REQUIRE_THROWS_AS(deserialize_image(bytes, stream), std::invalid_argument);
+  }
+  SECTION("rejects a buffered value outside min and max") {
+    tdigest_double buffered(100);
+    buffered.update(1.0);
+    buffered.update(2.0);
+    auto bytes = buffered.serialize(0, true);
+    write_bytes(bytes, first_buffered_value_offset, -1e300);
+    REQUIRE_THROWS_AS(deserialize_image(bytes, stream), std::invalid_argument);
+  }
+  SECTION("rejects centroid weights whose total wraps") {
+    auto bytes = td.serialize();
+    write_bytes(bytes, first_centroid_weight_offset, std::numeric_limits<uint64_t>::max());
+    REQUIRE_THROWS_AS(deserialize_image(bytes, stream), std::invalid_argument);
+  }
+}
+
+TEST_CASE("deserialize reference implementation format checks k and weights", "[tdigest]") {
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  SECTION("accepts a valid image") {
+    const auto td = deserialize_image(reference_image(100, 1), stream);
+    REQUIRE(td.get_k() == 100);
+    REQUIRE(td.get_total_weight() == 3);
+  }
+  SECTION("rejects an invalid k") {
+    const double k = GENERATE(std::numeric_limits<double>::quiet_NaN(), -100.0, 5.0, 1e6);
+    CAPTURE(k);
+    REQUIRE_THROWS_AS(deserialize_image(reference_image(k, 1), stream), std::invalid_argument);
+  }
+  SECTION("rejects an invalid centroid weight") {
+    const double weight = GENERATE(0.5, -1.0, 1e20);
+    CAPTURE(weight);
+    REQUIRE_THROWS_AS(deserialize_image(reference_image(100, weight), stream), std::invalid_argument);
+  }
+}
+
+TEST_CASE("values near the limits of double keep finite quantiles and ranks", "[tdigest]") {
+  const double big = GENERATE(std::numeric_limits<double>::max() / 2, std::numeric_limits<double>::max());
+  CAPTURE(big);
+  tdigest_double td(100);
+  for (int i = 0; i < 1000; ++i) td.update(i % 2 == 0 ? big : -big);
+  auto check = [&td, big]() {
+    for (double rank: {0.0, 0.01, 0.25, 0.5, 0.75, 0.99, 1.0}) {
+      CAPTURE(rank);
+      REQUIRE(std::isfinite(td.get_quantile(rank)));
+    }
+    for (double value: {-big, -big / 3, -1.0, 0.0, 1.0, big / 3, big}) {
+      CAPTURE(value);
+      const double rank = td.get_rank(value);
+      REQUIRE(rank >= 0);
+      REQUIRE(rank <= 1);
+    }
+  };
+  check();
+  tdigest_double other(100);
+  for (int i = 0; i < 1000; ++i) other.update(big);
+  td.merge(other);
+  check();
+}
+
+TEST_CASE("quantile tails stay finite for an image spanning the range of double", "[tdigest]") {
+  const bool left = GENERATE(true, false);
+  CAPTURE(left);
+  const double max = std::numeric_limits<double>::max();
+  tdigest_double td(100);
+  for (int i = 1; i <= 3; ++i) td.update(i);
+  auto bytes = td.serialize();
+  REQUIRE(bytes.size() == first_centroid_mean_offset + 3 * 16);
+  write_bytes(bytes, min_offset, -max);
+  write_bytes(bytes, max_offset, max);
+  // the tail centroid holds values of one sign, and the extreme of the other sign
+  const double means[3] = {
+    left ? max / 3 : -0.9 * max,
+    left ? max / 2 : -max / 2,
+    left ? 0.9 * max : -max / 3
+  };
+  const uint64_t weights[3] = {3, 4, 3};
+  for (size_t i = 0; i < 3; ++i) {
+    write_bytes(bytes, first_centroid_mean_offset + i * 16, means[i]);
+    write_bytes(bytes, first_centroid_weight_offset + i * 16, weights[i]);
+  }
+  const auto image = tdigest_double::deserialize(bytes.data(), bytes.size());
+  for (double rank: {0.0, 0.05, 0.1, 0.5, 0.9, 0.95, 1.0}) {
+    CAPTURE(rank);
+    REQUIRE(std::isfinite(image.get_quantile(rank)));
+  }
+}
+
 } /* namespace datasketches */
