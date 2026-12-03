@@ -76,6 +76,31 @@ public:
    */
   explicit frequent_items_sketch(uint8_t lg_max_map_size, uint8_t lg_start_map_size = LG_MIN_MAP_SIZE,
       const E& equal = E(), const A& allocator = A());
+  /**
+   * Copy constructor
+   * @param other sketch to be copied
+   */
+  frequent_items_sketch(const frequent_items_sketch& other) = default;
+
+  /**
+   * Move constructor
+   * @param other sketch to be moved
+   */
+  frequent_items_sketch(frequent_items_sketch&& other) = default;
+
+  /**
+   * Copy assignment
+   * @param other sketch to be copied
+   * @return reference to this sketch
+   */
+  frequent_items_sketch& operator=(const frequent_items_sketch& other);
+
+  /**
+   * Move assignment
+   * @param other sketch to be moved
+   * @return reference to this sketch
+   */
+  frequent_items_sketch& operator=(frequent_items_sketch&& other) = default;
 
   /**
    * Update this sketch with an item and a positive weight (frequency count).
@@ -91,6 +116,7 @@ public:
    * Update this sketch with an item and a positive weight (frequency count).
    * If cross-language portability is required, callers should ensure that
    * the input string uses a compatible encoding (valid UTF-8).
+   * The item may be moved from, even if the call throws.
    * @param item for which the weight should be increased (rvalue)
    * @param weight the amount by which the weight of the item should be increased
    * A count of zero is a no-op, and a negative count will throw an exception.

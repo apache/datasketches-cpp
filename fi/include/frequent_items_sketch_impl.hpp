@@ -50,19 +50,28 @@ map(
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
+frequent_items_sketch<T, W, H, E, A>& frequent_items_sketch<T, W, H, E, A>::operator=(const frequent_items_sketch& other) {
+  // map first: its copy can throw, and the weights must not change then
+  map = other.map;
+  total_weight = other.total_weight;
+  offset = other.offset;
+  return *this;
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::update(const T& item, W weight) {
   check_weight(weight);
   if (weight == 0) { return; }
-  total_weight += weight;
   offset += map.adjust_or_insert(item, weight);
+  total_weight += weight;
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::update(T&& item, W weight) {
   check_weight(weight);
   if (weight == 0) { return; }
-  total_weight += weight;
   offset += map.adjust_or_insert(std::move(item), weight);
+  total_weight += weight;
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
