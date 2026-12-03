@@ -320,6 +320,58 @@ TEST_CASE("frequent items: merge estimation mode", "[frequent_items_sketch]") {
   REQUIRE(9 <= items[1].get_estimate()); // always overestimated
 }
 
+namespace {
+
+// std::hash differs between standard libraries; this matches Java's slots for small Long keys.
+struct identity_hash {
+  size_t operator()(int64_t v) const { return static_cast<size_t>(v); }
+};
+
+} /* namespace */
+
+TEST_CASE("frequent items: merge with purge and empty slot 0 in other sketch matches java", "[frequent_items_sketch]") {
+  // merge walks sketch2 with begin(); slot 0 of sketch2 is empty
+  frequent_items_sketch<int64_t, uint64_t, identity_hash> sketch1(3);
+  sketch1.update(40, 6);
+  sketch1.update(15, 3);
+  sketch1.update(28, 6);
+  sketch1.update(33, 7);
+
+  frequent_items_sketch<int64_t, uint64_t, identity_hash> sketch2(3);
+  sketch2.update(26, 9);
+  sketch2.update(13, 6);
+  sketch2.update(34, 7);
+  sketch2.update(24, 6);
+
+  sketch1.merge(sketch2);
+  // expected values from datasketches-java 028462110, FrequentItemsSketch.merge
+  REQUIRE(sketch1.get_maximum_error() == 6);
+  REQUIRE(sketch1.get_total_weight() == 50);
+  REQUIRE(sketch1.get_num_active_items() == 3);
+  REQUIRE(sketch1.get_estimate(26) == 15);
+  REQUIRE(sketch1.get_estimate(33) == 7);
+  REQUIRE(sketch1.get_estimate(34) == 7);
+  REQUIRE(sketch1.get_estimate(13) == 0);
+}
+
+TEST_CASE("frequent items: serialize deserialize keeps items when slot 0 is empty", "[frequent_items_sketch]") {
+  // slot 0 is empty, so the serialize walk does not start on an item
+  frequent_items_sketch<int64_t, uint64_t, identity_hash> sketch1(3);
+  sketch1.update(1, 1);
+  sketch1.update(2, 2);
+  sketch1.update(3, 3);
+  sketch1.update(4, 4);
+
+  auto bytes = sketch1.serialize();
+  auto sketch2 = frequent_items_sketch<int64_t, uint64_t, identity_hash>::deserialize(bytes.data(), bytes.size());
+  REQUIRE(sketch2.get_total_weight() == 10);
+  REQUIRE(sketch2.get_num_active_items() == 4);
+  REQUIRE(sketch2.get_estimate(1) == 1);
+  REQUIRE(sketch2.get_estimate(2) == 2);
+  REQUIRE(sketch2.get_estimate(3) == 3);
+  REQUIRE(sketch2.get_estimate(4) == 4);
+}
+
 TEST_CASE("frequent items: deserialize long64 stream", "[frequent_items_sketch]") {
   frequent_items_sketch<long long> sketch1(3);
   sketch1.update(1, 1);
