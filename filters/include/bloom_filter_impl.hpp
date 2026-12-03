@@ -306,11 +306,7 @@ bloom_filter_alloc<A> bloom_filter_alloc<A>::deserialize(std::istream& is, const
   if (is_empty) {
     return bloom_filter_alloc<A>(num_bits, num_hashes, seed, allocator);
   }
-  // a non-empty filter has a bit array: this keeps capacity_bits_ positive,
-  // and keeps allocate() from being called with 0
-  if (num_bytes == 0) {
-    throw std::invalid_argument("Possible corruption: non-empty filter with an empty bit array");
-  }
+  check_non_empty_header(prelongs, num_hashes, num_bits);
 
   const uint64_t raw_num_bits_set = read<uint64_t>(is);
 
@@ -342,6 +338,24 @@ const bloom_filter_alloc<A> bloom_filter_alloc<A>::wrap(const void* bytes, size_
 template<typename A>
 bloom_filter_alloc<A> bloom_filter_alloc<A>::writable_wrap(void* bytes, size_t length_bytes, const A& allocator) {
   return internal_deserialize_or_wrap(bytes, length_bytes, false, true, allocator);
+}
+
+template<typename A>
+void bloom_filter_alloc<A>::check_non_empty_header(uint8_t prelongs, uint16_t num_hashes, uint64_t num_bits) {
+  // the number of bits set follows the empty preamble, so a shorter preamble would read past it
+  if (prelongs != PREAMBLE_LONGS_STANDARD) {
+    throw std::invalid_argument("Possible corruption: non-empty filter with " + std::to_string(prelongs)
+        + " preamble longs, expected " + std::to_string(PREAMBLE_LONGS_STANDARD));
+  }
+  // the public constructors check these, but the one used for a non-empty image does not
+  if (num_hashes == 0) {
+    throw std::invalid_argument("Possible corruption: non-empty filter with no hash functions");
+  }
+  // a non-empty filter has a bit array: this keeps capacity_bits_ positive,
+  // and keeps allocate() from being called with 0
+  if (num_bits == 0) {
+    throw std::invalid_argument("Possible corruption: non-empty filter with an empty bit array");
+  }
 }
 
 template<typename A>
@@ -396,11 +410,7 @@ bloom_filter_alloc<A> bloom_filter_alloc<A>::internal_deserialize_or_wrap(void* 
   } else if (is_empty) {
     return bloom_filter_alloc<A>(num_bits, num_hashes, seed, allocator);
   }
-  // a non-empty filter has a bit array: this keeps capacity_bits_ positive,
-  // and keeps allocate() from being called with 0
-  if (num_bytes == 0) {
-    throw std::invalid_argument("Possible corruption: non-empty filter with an empty bit array");
-  }
+  check_non_empty_header(prelongs, num_hashes, num_bits);
 
   uint64_t raw_num_bits_set;
   ptr += copy_from_mem(ptr, raw_num_bits_set);

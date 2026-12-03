@@ -474,6 +474,42 @@ TEST_CASE("bloom_filter: image with zero bit array length is rejected", "[bloom_
   REQUIRE_THROWS_AS(bloom_filter::deserialize(empty_is), std::invalid_argument);
 }
 
+TEST_CASE("bloom_filter: non-empty image header is checked", "[bloom_filter]") {
+  const size_t prelongs_offset = 0;
+  const size_t num_hashes_offset = 4;
+
+  auto bf = bloom_filter::builder::create_by_size(64, 3);
+  bf.update("apple");
+  const auto good = bf.serialize();
+
+  auto check_rejected = [](std::vector<uint8_t> bytes) {
+    REQUIRE_THROWS_AS(bloom_filter::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+    REQUIRE_THROWS_AS(bloom_filter::wrap(bytes.data(), bytes.size()), std::invalid_argument);
+    REQUIRE_THROWS_AS(bloom_filter::writable_wrap(bytes.data(), bytes.size()), std::invalid_argument);
+    const std::string serialized(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    std::istringstream is(serialized, std::ios::in | std::ios::binary);
+    REQUIRE_THROWS_AS(bloom_filter::deserialize(is), std::invalid_argument);
+  };
+
+  SECTION("empty preamble length") {
+    // only the empty preamble's 24 bytes: the number of bits set would be read past the end
+    std::vector<uint8_t> bytes(good.begin(), good.begin() + 24);
+    bytes[prelongs_offset] = 3;
+    check_rejected(bytes);
+    // with the whole image, the preamble length still has to match
+    bytes.assign(good.begin(), good.end());
+    bytes[prelongs_offset] = 3;
+    check_rejected(bytes);
+  }
+
+  SECTION("no hash functions") {
+    std::vector<uint8_t> bytes(good.begin(), good.end());
+    const uint16_t num_hashes = 0;
+    std::memcpy(bytes.data() + num_hashes_offset, &num_hashes, sizeof(num_hashes));
+    check_rejected(bytes);
+  }
+}
+
 TEST_CASE("bloom_filter: capacity is rounded up to a multiple of 64 bits", "[bloom_filter]") {
   // so the bit array of a filter is never shorter than 8 bytes
   REQUIRE(bloom_filter::builder::create_by_size(1, 3).get_capacity() == 64);
