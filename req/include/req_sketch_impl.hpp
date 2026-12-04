@@ -174,18 +174,22 @@ template<typename T, typename C, typename A>
 template<typename FwdT>
 void req_sketch<T, C, A>::update(FwdT&& item) {
   if (!check_update_item(item)) { return; }
+  check_n_increase(1);
   compactors_[0].reserve(); // first, so that a failure leaves the sketch unchanged
-  if (is_empty()) {
-    min_item_.emplace(item);
-    max_item_.emplace(item);
-  } else {
-    if (comparator_(item, *min_item_)) *min_item_ = item;
-    if (comparator_(*max_item_, item)) *max_item_ = item;
-  }
+  // compare and copy first, but change nothing until the item is in level zero,
+  // so that an exception leaves the sketch as it was
+  const bool is_new_min = is_empty() || comparator_(item, *min_item_);
+  const bool is_new_max = is_empty() || comparator_(*max_item_, item);
+  optional<T> new_min;
+  optional<T> new_max;
+  if (is_new_min) new_min = optional<T>(static_cast<const T&>(item));
+  if (is_new_max) new_max = optional<T>(static_cast<const T&>(item));
+  reset_sorted_view();
   compactors_[0].append(std::forward<FwdT>(item));
+  if (is_new_min) min_item_ = std::move(new_min);
+  if (is_new_max) max_item_ = std::move(new_max);
   ++num_retained_;
   ++n_;
-  reset_sorted_view();
   if (num_retained_ >= max_nom_size_) compress();
 }
 
@@ -194,27 +198,51 @@ template<typename FwdSk>
 void req_sketch<T, C, A>::merge(FwdSk&& other) {
   if (is_HRA() != other.is_HRA()) throw std::invalid_argument("merging HRA and LRA is not valid");
   if (other.is_empty()) return;
-  reset_sorted_view();
+  if (static_cast<const void*>(&other) == static_cast<const void*>(this)) {
+    // merging reads other while it changes this, so merge a copy
+    req_sketch copy(other);
+    merge(std::move(copy));
+    return;
+  }
+  check_n_increase(other.n_);
+  // merge all levels or none: first copy the items of other into every level, and min and max,
+  // so that an exception leaves this sketch as it was
   const size_t num_levels = compactors_.size();
+  const size_t other_num_levels = other.get_num_levels();
+  size_t num_prepared = 0;
+  optional<T> new_min;
+  optional<T> new_max;
+  bool is_new_min = false;
+  bool is_new_max = false;
   try {
     // grow until this has at least as many compactors as other
-    while (get_num_levels() < other.get_num_levels()) grow();
-    if (is_empty()) {
-      min_item_.emplace(conditional_forward<FwdSk>(*other.min_item_));
-      max_item_.emplace(conditional_forward<FwdSk>(*other.max_item_));
-    } else {
-      if (comparator_(*other.min_item_, *min_item_)) *min_item_ = conditional_forward<FwdSk>(*other.min_item_);
-      if (comparator_(*max_item_, *other.max_item_)) *max_item_ = conditional_forward<FwdSk>(*other.max_item_);
+    while (get_num_levels() < other_num_levels) grow();
+    for (; num_prepared < other_num_levels; ++num_prepared) {
+      compactors_[num_prepared].merge_prepare(conditional_forward<FwdSk>(other.compactors_[num_prepared]));
     }
-    // merge the items in all height compactors
-    for (size_t i = 0; i < other.get_num_levels(); ++i) {
-      compactors_[i].merge(conditional_forward<FwdSk>(other.compactors_[i]));
-    }
+    is_new_min = is_empty() || comparator_(*other.min_item_, *min_item_);
+    is_new_max = is_empty() || comparator_(*max_item_, *other.max_item_);
+    if (is_new_min) new_min = optional<T>(conditional_forward<FwdSk>(*other.min_item_));
+    if (is_new_max) new_max = optional<T>(conditional_forward<FwdSk>(*other.max_item_));
   } catch (...) {
+    for (size_t i = 0; i < num_prepared; ++i) compactors_[i].merge_abort(other.compactors_[i]);
     remove_empty_levels_above(num_levels);
-    restore_counts(); // some levels may be merged already
+    update_max_nom_size();
     throw;
   }
+  // nothing below allocates or copies
+  reset_sorted_view();
+  size_t i = 0;
+  try {
+    for (; i < other_num_levels; ++i) compactors_[i].merge_commit(other.compactors_[i]);
+  } catch (...) {
+    // only the comparator can throw here, and then the state of this sketch is undefined;
+    // destroy the copies that were not added to a compactor
+    for (size_t j = i + 1; j < other_num_levels; ++j) compactors_[j].merge_abort(other.compactors_[j]);
+    throw;
+  }
+  if (is_new_min) min_item_ = std::move(new_min);
+  if (is_new_max) max_item_ = std::move(new_max);
   n_ += other.n_;
   update_max_nom_size();
   update_num_retained();
@@ -665,6 +693,13 @@ template<typename T, typename C, typename A>
 void req_sketch<T, C, A>::update_num_retained() {
   num_retained_ = 0;
   for (const auto& compactor: compactors_) num_retained_ += compactor.get_num_items();
+}
+
+template<typename T, typename C, typename A>
+void req_sketch<T, C, A>::check_n_increase(uint64_t increase) const {
+  if (n_ > req_constants::MAX_N || increase > req_constants::MAX_N - n_) {
+    throw std::overflow_error("n would exceed 2^63 - 1");
+  }
 }
 
 template<typename T, typename C, typename A>
