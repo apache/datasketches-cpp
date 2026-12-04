@@ -62,6 +62,17 @@ public:
   template<typename FwdC>
   void merge(FwdC&& other);
 
+  // A merge in two steps, so that a sketch can merge all its levels or none.
+  // merge_prepare() allocates and copies (or moves) the items of other into the free space of this compactor,
+  // and changes nothing else; if it throws, it destroys the copies it made.
+  // Then exactly one of merge_commit() or merge_abort() must follow, with the same other and no change in between.
+  // merge_commit() allocates and copies nothing. It adds the copies to this compactor before it compares any,
+  // so a comparator that throws leaks nothing. merge_abort() destroys the copies.
+  template<typename FwdC>
+  void merge_prepare(FwdC&& other);
+  void merge_commit(const req_compactor& other);
+  void merge_abort(const req_compactor& other);
+
   void sort();
 
   std::pair<uint32_t, uint32_t> compact(req_compactor& next);
@@ -131,6 +142,10 @@ private:
   // one step of the section schedule for the given state: halves the section size (by sqrt(2)) and doubles
   // the number of sections once the state reaches 2^(num - 1); returns false if the sections stay as they are
   static bool next_sections(uint64_t state, sections& s);
+  // the sections once the state of other is combined with this state; returns false if they stay as they are
+  bool merged_sections(const req_compactor& other, sections& s) const;
+  // where merge_prepare() puts the items of other
+  T* merge_destination(uint32_t num);
   // destroys the items and frees the storage
   void destroy_items();
   // allocates storage and copies the items of other, for a constructor; releases both if a copy throws

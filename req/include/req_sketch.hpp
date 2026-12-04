@@ -215,7 +215,10 @@ public:
    * The first merge of a non-empty sketch allocates storage for items,
    * unless reserve() or an update already did.
    * A sketch can be merged into itself.
-   * If an allocation or a copy of an item throws, this sketch stays valid and usable, but may hold part of other.
+   * If an allocation or a copy of an item throws while the items of other are added, this sketch is unchanged.
+   * If other is an rvalue, its items may then have been moved from.
+   * If a compaction that follows fails to allocate, other stays merged, the sketch stays valid,
+   * and later updates compact it.
    * If the comparator throws while items are sorted or merged, the state of this sketch is undefined.
    * @param other sketch to merge into this one
    * @throw std::overflow_error if n would exceed req_constants::MAX_N, in which case the sketch is unchanged

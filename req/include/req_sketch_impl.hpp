@@ -204,37 +204,44 @@ void req_sketch<T, C, A>::merge(FwdSk&& other) {
     return;
   }
   check_n_increase(other.n_);
-  reset_sorted_view();
+  // merge all levels or none: first copy the items of other into every level, and min and max,
+  // so that an exception leaves this sketch as it was
   const size_t num_levels = compactors_.size();
+  const size_t other_num_levels = other.get_num_levels();
+  size_t num_prepared = 0;
+  optional<T> new_min;
+  optional<T> new_max;
+  bool is_new_min = false;
+  bool is_new_max = false;
   try {
     // grow until this has at least as many compactors as other
-    while (get_num_levels() < other.get_num_levels()) grow();
-    // compare and copy first, so that a failed copy leaves min and max as they were
-    const bool is_new_min = is_empty() || comparator_(*other.min_item_, *min_item_);
-    const bool is_new_max = is_empty() || comparator_(*max_item_, *other.max_item_);
-    optional<T> new_min;
-    optional<T> new_max;
+    while (get_num_levels() < other_num_levels) grow();
+    for (; num_prepared < other_num_levels; ++num_prepared) {
+      compactors_[num_prepared].merge_prepare(conditional_forward<FwdSk>(other.compactors_[num_prepared]));
+    }
+    is_new_min = is_empty() || comparator_(*other.min_item_, *min_item_);
+    is_new_max = is_empty() || comparator_(*max_item_, *other.max_item_);
     if (is_new_min) new_min = optional<T>(conditional_forward<FwdSk>(*other.min_item_));
     if (is_new_max) new_max = optional<T>(conditional_forward<FwdSk>(*other.max_item_));
-    // merge the items in all height compactors, the highest first, and set min and max
-    // with the first items of other that this sketch takes. Each compactor merge either completes or changes nothing,
-    // so if one fails, min and max are unchanged unless items of other were added, and then a level above
-    // level zero holds items, so the sketch stays in estimation mode, where min and max are serialized
-    bool min_max_set = false;
-    for (size_t i = other.get_num_levels(); i-- > 0;) {
-      const bool adds_items = other.compactors_[i].get_num_items() > 0;
-      compactors_[i].merge(conditional_forward<FwdSk>(other.compactors_[i]));
-      if (adds_items && !min_max_set) {
-        if (is_new_min) min_item_ = std::move(new_min);
-        if (is_new_max) max_item_ = std::move(new_max);
-        min_max_set = true;
-      }
-    }
   } catch (...) {
+    for (size_t i = 0; i < num_prepared; ++i) compactors_[i].merge_abort(other.compactors_[i]);
     remove_empty_levels_above(num_levels);
-    restore_counts(); // some levels may be merged already
+    update_max_nom_size();
     throw;
   }
+  // nothing below allocates or copies
+  reset_sorted_view();
+  size_t i = 0;
+  try {
+    for (; i < other_num_levels; ++i) compactors_[i].merge_commit(other.compactors_[i]);
+  } catch (...) {
+    // only the comparator can throw here, and then the state of this sketch is undefined;
+    // destroy the copies that were not added to a compactor
+    for (size_t j = i + 1; j < other_num_levels; ++j) compactors_[j].merge_abort(other.compactors_[j]);
+    throw;
+  }
+  if (is_new_min) min_item_ = std::move(new_min);
+  if (is_new_max) max_item_ = std::move(new_max);
   n_ += other.n_;
   update_max_nom_size();
   update_num_retained();

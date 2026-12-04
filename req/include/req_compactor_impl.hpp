@@ -286,18 +286,35 @@ T* req_compactor<T, C, A>::end() {
 template<typename T, typename C, typename A>
 template<typename FwdC>
 void req_compactor<T, C, A>::merge(FwdC&& other) {
+  merge_prepare(std::forward<FwdC>(other));
+  merge_commit(other);
+}
+
+template<typename T, typename C, typename A>
+bool req_compactor<T, C, A>::merged_sections(const req_compactor& other, sections& s) const {
+  const uint64_t new_state = state_ | other.state_;
+  s = get_sections();
+  bool more_sections = false;
+  while (next_sections(new_state, s)) more_sections = true;
+  return more_sections;
+}
+
+template<typename T, typename C, typename A>
+T* req_compactor<T, C, A>::merge_destination(uint32_t num) {
+  return hra_ ? begin() - num : end();
+}
+
+template<typename T, typename C, typename A>
+template<typename FwdC>
+void req_compactor<T, C, A>::merge_prepare(FwdC&& other) {
   // TODO: swap if other is larger?
   if (lg_weight_ != other.lg_weight_) throw std::logic_error("weight mismatch");
   const uint32_t num = other.get_num_items();
-  const bool other_sorted = other.sorted_;
-  // the sections once the states are combined
-  const uint64_t new_state = state_ | other.state_;
-  sections new_sections = get_sections();
-  bool more_sections = false;
-  while (next_sections(new_state, new_sections)) more_sections = true;
+  sections new_sections;
+  const bool more_sections = merged_sections(other, new_sections);
 
-  // allocate first, so that a failure changes nothing:
-  // the capacity the sections and the items need, grown the same way as before this was done up front
+  // the capacity the sections and the items need, grown the same way as before this was done up front;
+  // growing moves the items but changes nothing else
   uint32_t new_capacity = capacity_;
   if (more_sections && new_capacity < 2 * new_sections.nom_capacity()) new_capacity = 2 * new_sections.nom_capacity();
   if (num > 0) {
@@ -307,7 +324,7 @@ void req_compactor<T, C, A>::merge(FwdC&& other) {
   if (new_capacity != capacity_) grow(new_capacity);
 
   // copy (or move) the items of other into the free space; if a copy throws, destroy the copies
-  T* from = hra_ ? begin() - num : end();
+  T* from = merge_destination(num);
   uint32_t i = 0;
   try {
     auto other_it = other.begin();
@@ -316,15 +333,32 @@ void req_compactor<T, C, A>::merge(FwdC&& other) {
     for (uint32_t j = 0; j < i; ++j) from[j].~T();
     throw;
   }
+}
 
-  // nothing below allocates or copies
-  state_ = new_state;
-  if (more_sections) set_sections(new_sections);
-  sort();
-  if (!other_sorted) std::sort(from, from + num, comparator_);
-  const auto offset = hra_ ? capacity_ - num_items_ : num_items_;
-  if (num_items_ > 0) std::inplace_merge(hra_ ? from : begin(), items_ + offset, hra_ ? end() : from + num, comparator_);
+template<typename T, typename C, typename A>
+void req_compactor<T, C, A>::merge_commit(const req_compactor& other) {
+  const uint32_t num = other.get_num_items();
+  const uint32_t old_num = num_items_;
+  const bool was_sorted = sorted_;
+  T* from = merge_destination(num);
+  T* old_first = hra_ ? from + num : items_;
+  sections new_sections;
+  if (merged_sections(other, new_sections)) set_sections(new_sections);
+  state_ |= other.state_;
+  // the copies belong to this compactor from here on, so that a comparator that throws leaks nothing
   num_items_ += num;
+  sorted_ = false;
+  if (!was_sorted) std::sort(old_first, old_first + old_num, comparator_);
+  if (!other.sorted_) std::sort(from, from + num, comparator_);
+  if (old_num > 0 && num > 0) std::inplace_merge(begin(), hra_ ? from + num : old_first + old_num, end(), comparator_);
+  sorted_ = true;
+}
+
+template<typename T, typename C, typename A>
+void req_compactor<T, C, A>::merge_abort(const req_compactor& other) {
+  const uint32_t num = other.get_num_items();
+  T* from = merge_destination(num);
+  for (uint32_t i = 0; i < num; ++i) from[i].~T();
 }
 
 template<typename T, typename C, typename A>

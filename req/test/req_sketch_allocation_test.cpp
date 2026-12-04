@@ -185,6 +185,13 @@ void check_consistent(const fragile_sketch& sketch) {
   }
 }
 
+// the retained items with their weights, in iteration order
+std::vector<std::pair<int, uint64_t>> items_and_weights(const fragile_sketch& sketch) {
+  std::vector<std::pair<int, uint64_t>> result;
+  for (const auto pair: sketch) result.emplace_back(*pair.first.value, pair.second);
+  return result;
+}
+
 } // namespace
 
 TEST_CASE("req sketch allocation: reserve allocates item storage up front", "[req_sketch]") {
@@ -380,8 +387,8 @@ TEST_CASE("req sketch allocation: failure at each allocation of the updates", "[
   REQUIRE(test_allocator_net_allocations == 0);
 }
 
-// Fail each allocation of target.merge(source) in turn: the target must stay valid and usable,
-// and a failure of the first allocation, the item storage of an empty target, leaves it unchanged.
+// Fail each allocation of target.merge(source) in turn: a failed merge must leave the target unchanged,
+// with no level added, and usable; if the compaction that follows fails, other stays merged.
 TEST_CASE("req sketch allocation: failure at each allocation of a merge", "[req_sketch]") {
   test_allocator_total_bytes = 0;
   test_allocator_net_allocations = 0;
@@ -396,9 +403,7 @@ TEST_CASE("req sketch allocation: failure at each allocation of a merge", "[req_
           const auto source_bytes = bytes(source);
           for (long fail_at = 0; ; ++fail_at) {
             sketch_type target = make_sketch(0, target_n, control, hra);
-            const bool was_estimation_mode = target.is_estimation_mode();
-            const std::string min_before = target.is_empty() ? "" : target.get_min_item();
-            const std::string max_before = target.is_empty() ? "" : target.get_max_item();
+            const auto target_bytes = bytes(target);
             control.arm(fail_at);
             try {
               target.merge(source);
@@ -410,16 +415,10 @@ TEST_CASE("req sketch allocation: failure at each allocation of a merge", "[req_
               control.disarm();
               CAPTURE(fail_at);
               REQUIRE(bytes(source) == source_bytes);
-              // levels added for the merge must not stay behind empty: if no items were merged,
-              // the target has the same levels as before
               if (target.get_n() == static_cast<uint64_t>(target_n)) {
-                REQUIRE(target.is_estimation_mode() == was_estimation_mode);
-                // and min and max are as they were
-                REQUIRE(target.is_empty() == (target_n == 0));
-                if (target_n > 0) {
-                  REQUIRE(target.get_min_item() == min_before);
-                  REQUIRE(target.get_max_item() == max_before);
-                }
+                REQUIRE(bytes(target) == target_bytes); // the merge failed
+              } else {
+                REQUIRE(target.get_n() == static_cast<uint64_t>(target_n + source_n)); // the compaction that follows failed
               }
               check_min_max_round_trip(target, control);
               check_usable(target, control);
@@ -522,7 +521,8 @@ TEST_CASE("req sketch allocation: failure at each item copy of the updates", "[r
   REQUIRE(test_allocator_net_allocations == 0);
 }
 
-// Fail each item copy made by merging from a const sketch in turn: the target must stay valid and usable.
+// Fail each item copy made by merging from a const sketch in turn: a failed merge must leave the target
+// unchanged and usable.
 TEST_CASE("req sketch allocation: failure at each item copy of a merge", "[req_sketch]") {
   test_allocator_total_bytes = 0;
   test_allocator_net_allocations = 0;
@@ -535,6 +535,8 @@ TEST_CASE("req sketch allocation: failure at each item copy of a merge", "[req_s
         for (long fail_at = 0; !completed; ++fail_at) {
           CAPTURE(fail_at);
           fragile_sketch target = make_fragile_sketch(0, target_n, hra);
+          const auto items_before = items_and_weights(target);
+          const bool was_estimation_mode = target.is_estimation_mode();
           const int min_before = target.is_empty() ? 0 : *target.get_min_item().value;
           const int max_before = target.is_empty() ? 0 : *target.get_max_item().value;
           copies_allowed = fail_at;
@@ -543,16 +545,18 @@ TEST_CASE("req sketch allocation: failure at each item copy of a merge", "[req_s
             completed = true;
           } catch (const std::runtime_error&) {}
           copies_allowed = -1;
-          if (target.get_n() == static_cast<uint64_t>(target_n)) { // nothing merged
+          if (completed) {
+            REQUIRE(target.get_n() == static_cast<uint64_t>(target_n + source_n));
+          } else {
+            REQUIRE(target.get_n() == static_cast<uint64_t>(target_n));
+            REQUIRE(target.is_estimation_mode() == was_estimation_mode);
+            REQUIRE(items_and_weights(target) == items_before);
             REQUIRE(target.is_empty() == (target_n == 0));
             if (target_n > 0) {
               REQUIRE(*target.get_min_item().value == min_before);
               REQUIRE(*target.get_max_item().value == max_before);
             }
           }
-          REQUIRE(target.get_n() >= static_cast<uint64_t>(target_n));
-          REQUIRE(target.get_n() <= static_cast<uint64_t>(target_n + source_n));
-          if (completed) REQUIRE(target.get_n() == static_cast<uint64_t>(target_n + source_n));
           check_consistent(target);
           check_consistent(source);
           REQUIRE(source.get_n() == static_cast<uint64_t>(source_n));
@@ -643,6 +647,54 @@ TEST_CASE("req sketch allocation: converting constructor whose comparator throws
         ++failures_tested;
       }
       comparisons_allowed = -1;
+    }
+    REQUIRE(failures_tested > 0);
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+struct fragile_throwing_less {
+  bool operator()(const fragile_item& a, const fragile_item& b) const {
+    if (comparisons_allowed == 0) throw std::runtime_error("comparison failed");
+    if (comparisons_allowed > 0) --comparisons_allowed;
+    return *a.value < *b.value;
+  }
+};
+
+// Make the comparator throw at each comparison of a merge in turn. The state of the target is then undefined,
+// but no item may leak: destroying the target must release every item, including those of other levels.
+TEST_CASE("req sketch allocation: a comparator that throws in a merge leaks nothing", "[req_sketch]") {
+  using throwing_sketch = req_sketch<fragile_item, fragile_throwing_less, test_allocator<fragile_item>>;
+  const auto make = [](int first, int count, bool hra) {
+    throwing_sketch sketch(K, hra, fragile_throwing_less(), test_allocator<fragile_item>(0));
+    for (int i = first; i < first + count; ++i) sketch.update(fragile_item((i * 7919) % 10007));
+    return sketch;
+  };
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    long failures_tested = 0;
+    for (bool hra: {true, false}) {
+      for (int target_n: {5, 300}) {
+        for (int source_n: {5, 300}) {
+          CAPTURE(hra, target_n, source_n);
+          const throwing_sketch source = make(100000, source_n, hra);
+          bool completed = false;
+          for (long fail_at = 0; !completed; ++fail_at) {
+            CAPTURE(fail_at);
+            throwing_sketch target = make(0, target_n, hra);
+            comparisons_allowed = fail_at;
+            try {
+              target.merge(source);
+              completed = true;
+            } catch (const std::runtime_error&) {
+              ++failures_tested;
+            }
+            comparisons_allowed = -1;
+          }
+        }
+      }
     }
     REQUIRE(failures_tested > 0);
   }
