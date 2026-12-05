@@ -26,6 +26,7 @@
 #include "serde.hpp"
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <sstream>
 #include <type_traits>
@@ -393,15 +394,12 @@ ebpps_sample<T, A> ebpps_sample<T, A>::deserialize(std::istream& is, const SerDe
   const double c_frac = std::modf(c, &c_int);
   const bool has_partial = c_frac != 0.0;
 
+  if (!(c_int <= static_cast<double>(std::numeric_limits<uint32_t>::max()))) // also rejects NaN
+    throw std::invalid_argument("Possible corruption: C out of range: " + std::to_string(c));
   const uint32_t num_full_items = static_cast<uint32_t>(c_int);
-  A alloc(allocator);
-  std::unique_ptr<T, items_deleter> items(alloc.allocate(num_full_items), items_deleter(allocator, false, num_full_items));
-  sd.deserialize(is, items.get(), num_full_items);
-  // serde did not throw, enable destructors
-  items.get_deleter().set_destroy(true);
-  std::vector<T, A> data(std::make_move_iterator(items.get()),
-                         std::make_move_iterator(items.get() + num_full_items),
-                         allocator);
+  // num_full_items is not trusted until the items arrive: grow the items as they do
+  std::vector<T, A> data(allocator);
+  deserialize_in_chunks(is, sd, data, num_full_items);
 
   optional<T> partial_item;
   if (has_partial) {

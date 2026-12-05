@@ -27,6 +27,7 @@
 
 #include <catch2/catch.hpp>
 #include <theta_sketch.hpp>
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -995,6 +996,29 @@ TEST_CASE("theta sketch: deserialize mangled empty images", "[theta_sketch]") {
   auto wrong_seed = legacy_empty_p05(0x1E, 0);
   wrong_seed[6] = 0; wrong_seed[7] = 0;
   check_empty_rejected(wrong_seed);                  // preamble longs 3, seed hash mismatch
+}
+
+
+TEST_CASE("theta sketch: stream reader allocates as the data arrives", "[theta_sketch]") {
+  using compact_test_sketch = compact_theta_sketch_alloc<test_allocator<uint64_t>>;
+  auto update_sketch = update_theta_sketch::builder().build();
+  for (int i = 0; i < 10000; ++i) update_sketch.update(i);
+  const auto compact = update_sketch.compact();
+  const auto deserialize = [](std::istream& is) { compact_test_sketch::deserialize(is, DEFAULT_SEED, test_allocator<uint64_t>(0)); };
+  std::stringstream v3(std::ios::in | std::ios::out | std::ios::binary);
+  compact.serialize(v3);
+  check_stream_counts(v3.str(), deserialize);
+  std::stringstream v4(std::ios::in | std::ios::out | std::ios::binary);
+  compact.serialize_compressed(v4);
+  check_stream_counts(v4.str(), deserialize);
+  for (const char* name: {"theta_compact_estimation_from_java_v1.sk", "theta_compact_estimation_from_java_v2.sk"}) {
+    CAPTURE(name);
+    std::ifstream is(inputPath + name, std::ios::binary);
+    REQUIRE(is.good());
+    std::stringstream image;
+    image << is.rdbuf();
+    check_stream_counts(image.str(), deserialize);
+  }
 }
 
 } /* namespace datasketches */

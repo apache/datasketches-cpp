@@ -28,4 +28,8 @@ long long test_allocator_total_bytes = 0;
 // (number of allocations minus number of deallocations)
 long long test_allocator_net_allocations = 0;
 
+// a limit on the size of one allocation, off when 0, and the number of allocations it rejected
+long long test_allocator_max_bytes = 0;
+long long test_allocator_rejected = 0;
+
 } /* namespace datasketches */

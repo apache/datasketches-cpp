@@ -24,6 +24,7 @@
 
 #include <quantiles_sketch.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -270,6 +271,18 @@ TEST_CASE("quantiles sketch allocation: failure at each item copy of a merge", "
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+
+TEST_CASE("quantiles sketch: stream reader allocates as the data arrives", "[quantiles_sketch]") {
+  using quantiles_test_sketch = quantiles_sketch<double, std::less<double>, test_allocator<double>>;
+  quantiles_test_sketch sketch(128, std::less<double>(), test_allocator<double>(0));
+  for (int i = 0; i < 10000; ++i) sketch.update(i);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s);
+  check_stream_counts(s.str(), [](std::istream& is) {
+    quantiles_test_sketch::deserialize(is, serde<double>(), std::less<double>(), test_allocator<double>(0));
+  });
 }
 
 } /* namespace datasketches */

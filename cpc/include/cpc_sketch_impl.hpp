@@ -554,14 +554,11 @@ cpc_sketch_alloc<A> cpc_sketch_alloc<A>::deserialize(std::istream& is, uint64_t 
       kxp = read<double>(is);
       hip_est_accum = read<double>(is);
     }
-    if (has_window) {
-      compressed.window_data.resize(compressed.window_data_words);
-      read(is, compressed.window_data.data(), compressed.window_data_words * sizeof(uint32_t));
-    }
-    if (has_table) {
-      compressed.table_data.resize(compressed.table_data_words);
-      read(is, compressed.table_data.data(), compressed.table_data_words * sizeof(uint32_t));
-    }
+    // the word counts are not trusted until the words have arrived; the decompressor relies on
+    // each vector holding its word count, so a failed read must stop here
+    if (has_window) read_in_chunks(is, compressed.window_data, compressed.window_data_words);
+    if (has_table) read_in_chunks(is, compressed.table_data, compressed.table_data_words);
+    if (!is.good()) throw std::runtime_error("error reading from std::istream");
     if (!has_window) { compressed.table_num_entries = num_coupons; }
   }
 

@@ -25,6 +25,7 @@
 
 #include <density_sketch.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -570,6 +571,16 @@ TEST_CASE("density sketch: level sizes and dimension are checked on deserialize"
     check(bytes);
   }
 
+  // the stream reader must not reserve a level of points that have not arrived
+  SECTION("large level the input does not hold") {
+    auto bytes = valid;
+    const size_t num_retained_offset = 12;
+    const uint32_t big = 1U << 31;
+    std::memcpy(bytes.data() + num_retained_offset, &big, sizeof(big));
+    std::memcpy(bytes.data() + header_size, &big, sizeof(big));
+    check(bytes);
+  }
+
   SECTION("dimension 0") {
     auto bytes = valid;
     const uint32_t dim = 0;
@@ -588,6 +599,21 @@ TEST_CASE("density sketch: level sizes and dimension are checked on deserialize"
 
 TEST_CASE("density sketch: dimension must be at least 1", "[density_sketch]") {
   REQUIRE_THROWS_AS(density_sketch<float>(10, 0), std::invalid_argument);
+}
+
+
+TEST_CASE("density sketch: stream reader allocates as the data arrives", "[density_sketch]") {
+  using density_test_sketch = density_sketch<float, gaussian_kernel<float>, test_allocator<float>>;
+  density_test_sketch sketch(10, 3, gaussian_kernel<float>(), test_allocator<float>(0));
+  for (int i = 0; i < 100; ++i) {
+    std::vector<float, test_allocator<float>> point({static_cast<float>(i), 1, 2}, test_allocator<float>(0));
+    sketch.update(point);
+  }
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s);
+  check_stream_counts(s.str(), [](std::istream& is) {
+    density_test_sketch::deserialize(is, gaussian_kernel<float>(), test_allocator<float>(0));
+  });
 }
 
 } /* namespace datasketches */

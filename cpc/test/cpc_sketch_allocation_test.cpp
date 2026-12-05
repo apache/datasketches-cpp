@@ -27,6 +27,7 @@
 #include "cpc_sketch.hpp"
 #include "cpc_union.hpp"
 #include "test_allocator.hpp"
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -249,6 +250,18 @@ TEST_CASE("cpc sketch allocation: union") {
   u.update(s2);
   auto s3 = u.get_result();
   REQUIRE_FALSE(s3.is_empty());
+}
+
+
+TEST_CASE("cpc sketch: stream reader allocates as the data arrives", "[cpc_sketch]") {
+  for (int n: {100, 2000, 100000}) { // sparse, hybrid and sliding window
+    CAPTURE(n);
+    cpc_sketch_test_alloc sketch(11, DEFAULT_SEED, alloc(0));
+    for (int i = 0; i < n; ++i) sketch.update(i);
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    sketch.serialize(s);
+    check_stream_counts(s.str(), [](std::istream& is) { cpc_sketch_test_alloc::deserialize(is, DEFAULT_SEED, alloc(0)); });
+  }
 }
 
 } /* namespace datasketches */

@@ -292,19 +292,19 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(std::istream& is, c
   const auto n = read<uint64_t>(is);
 
   // levels arrays
-  size_t pt_size = sizeof(T) * dim;
   Levels levels(allocator);
   int64_t num_to_read = num_retained; // num_retrained is uint32_t so this allows error checking
   while (num_to_read > 0) {
     const auto level_size = read<uint32_t>(is);
     if (!is.good()) throw std::runtime_error("error reading from std::istream");
     check_level_size(level_size, num_to_read);
+    // the level size is not trusted until its points have arrived: grow the level as they do
     Level lvl(allocator);
-    lvl.reserve(level_size);
     for (uint32_t i = 0; i < level_size; ++i) {
-      Vector pt(dim, 0, allocator);
-      read(is, pt.data(), pt_size);
-      lvl.push_back(pt);
+      Vector pt(allocator);
+      read_in_chunks(is, pt, dim); // dim is not trusted either
+      if (!is.good()) throw std::runtime_error("error reading from std::istream");
+      lvl.push_back(std::move(pt));
     }
     levels.push_back(lvl);
     num_to_read -= lvl.size();

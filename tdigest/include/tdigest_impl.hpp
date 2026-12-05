@@ -540,10 +540,12 @@ tdigest<T, A> tdigest<T, A>::deserialize(std::istream& is, const A& allocator) {
   check_not_nan(max, "max");
   check_not_infinite(max, "max");
   check_min_max(min, max);
-  vector_centroid centroids(num_centroids, centroid(0, 0), allocator);
-  if (num_centroids > 0) read(is, centroids.data(), num_centroids * sizeof(centroid));
-  vector_t buffer(num_buffered, 0, allocator);
-  if (num_buffered > 0) read(is, buffer.data(), num_buffered * sizeof(T));
+  // the counts are not trusted until the data arrives
+  vector_centroid centroids(allocator);
+  read_in_chunks(is, centroids, num_centroids, centroid(0, 0));
+  vector_t buffer(allocator);
+  read_in_chunks(is, buffer, num_buffered);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
   uint64_t weight = 0;
   for (const auto& c: centroids) {
     check_not_nan(c.get_mean(), "centroid mean");
@@ -667,20 +669,22 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
     check_min_max(min, max);
     const auto k = checked_compat_k(read_big_endian<double>(is));
     const auto num_centroids = read_big_endian<uint32_t>(is);
-    vector_centroid centroids(num_centroids, centroid(0, 0), allocator);
+    // num_centroids is not trusted until the centroids arrive: grow the centroids as they do
+    vector_centroid centroids(allocator);
     uint64_t total_weight = 0;
-    for (auto& c: centroids) {
+    for (uint32_t i = 0; i < num_centroids; ++i) {
       const auto weight_double = read_big_endian<double>(is);
       check_not_nan(weight_double, "centroid weight");
       check_not_infinite(weight_double, "centroid weight");
       check_non_zero(weight_double, "centroid weight");
 
       const auto mean = read_big_endian<double>(is);
+      if (!is.good()) throw std::runtime_error("error reading from std::istream");
       check_not_nan(mean, "centroid mean");
       check_not_infinite(mean, "centroid mean");
       check_mean_in_range(mean, min, max);
       const W weight = checked_compat_weight<W>(weight_double);
-      c = centroid(mean, weight);
+      centroids.push_back(centroid(mean, weight));
       add_weight_checked(total_weight, weight);
     }
     return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));

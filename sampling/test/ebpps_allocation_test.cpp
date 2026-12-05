@@ -20,6 +20,7 @@
 #include <ebpps_sketch.hpp>
 #include <test_type.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 
 #include <catch2/catch.hpp>
 
@@ -124,6 +125,25 @@ TEST_CASE("ebpps merge heavier sketch by const reference with an application all
   REQUIRE(light.get_n() == 110);
   REQUIRE(light.get_cumulative_weight() == Approx(210.0));
   REQUIRE(heavy.get_n() == 100);
+}
+
+
+TEST_CASE("ebpps: stream reader allocates as the data arrives", "[ebpps_sketch][test_type]") {
+  ebpps_test_sketch sketch(10, 0);
+  for (int i = 0; i < 100; ++i) sketch.update(i, 1.0 + i);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s, test_type_serde());
+  check_stream_counts(s.str(), [](std::istream& is) { ebpps_test_sketch::deserialize(is, test_type_serde(), alloc(0)); });
+  // k = 2^30 and C = 2^25 with no items in the stream
+  std::string image = s.str().substr(0, 48);
+  const uint32_t k = 1 << 30;
+  const double c = static_cast<double>(1 << 25);
+  std::memcpy(&image[4], &k, sizeof(k));
+  std::memcpy(&image[40], &c, sizeof(c));
+  test_allocator_limit limit(64LL << 20);
+  std::istringstream is(image, std::ios::in | std::ios::binary);
+  REQUIRE_THROWS(ebpps_test_sketch::deserialize(is, test_type_serde(), alloc(0)));
+  REQUIRE(test_allocator_rejected == 0);
 }
 
 } // namespace datasketches

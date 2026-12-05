@@ -21,7 +21,9 @@
 
 #include <catch2/catch.hpp>
 #include <tuple_sketch.hpp>
+#include <array_of_doubles_sketch.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 #include <test_type.hpp>
 
 namespace datasketches {
@@ -97,6 +99,29 @@ TEST_CASE("tuple sketch with test allocator: estimation mode", "[tuple_sketch]")
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+
+TEST_CASE("tuple sketch: stream reader allocates as the data arrives", "[tuple_sketch]") {
+  auto update_sketch = update_tuple_sketch<double>::builder().build();
+  for (int i = 0; i < 10000; ++i) update_sketch.update(i, 1.0);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  update_sketch.compact().serialize(s);
+  using compact_test_sketch = compact_tuple_sketch<double, test_allocator<double>>;
+  check_stream_counts(s.str(), [](std::istream& is) {
+    compact_test_sketch::deserialize(is, DEFAULT_SEED, serde<double>(), test_allocator<double>(0));
+  });
+}
+
+TEST_CASE("array tuple sketch: stream reader allocates as the data arrives", "[tuple_sketch]") {
+  auto update_sketch = update_array_of_doubles_sketch::builder(default_array_of_doubles_update_policy(2)).build();
+  for (int i = 0; i < 10000; ++i) update_sketch.update(i, std::vector<double>{1.0, 2.0});
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  update_sketch.compact().serialize(s);
+  using compact_test_sketch = compact_array_tuple_sketch<array<double, test_allocator<double>>>;
+  check_stream_counts(s.str(), [](std::istream& is) {
+    compact_test_sketch::deserialize(is, DEFAULT_SEED, test_allocator<double>(0));
+  });
 }
 
 } /* namespace datasketches */

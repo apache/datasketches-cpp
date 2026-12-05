@@ -24,6 +24,7 @@
 #include "frequent_items_sketch.hpp"
 #include "test_type.hpp"
 #include "test_allocator.hpp"
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -169,6 +170,27 @@ TEST_CASE("frequent items: a serde that throws leaks nothing", "[frequent_items_
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+
+TEST_CASE("frequent items: stream reader allocates as the data arrives", "[frequent_items_sketch]") {
+  frequent_test_type_sketch sketch(5, frequent_test_type_sketch::LG_MIN_MAP_SIZE, test_type_equal(), 0);
+  for (int i = 0; i < 1000; ++i) sketch.update(i % 50);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s, test_type_serde());
+  check_stream_counts(s.str(), [](std::istream& is) {
+    frequent_test_type_sketch::deserialize(is, test_type_serde(), test_type_equal(), 0);
+  });
+  // a map size and item count that pass the header checks, with no items in the stream
+  std::string image = s.str().substr(0, 32);
+  image[3] = 26; // lg_max_size
+  image[4] = 26; // lg_cur_size
+  const uint32_t num_items = 1 << 25;
+  std::memcpy(&image[8], &num_items, sizeof(num_items));
+  test_allocator_limit limit(64LL << 20);
+  std::istringstream is(image, std::ios::in | std::ios::binary);
+  REQUIRE_THROWS(frequent_test_type_sketch::deserialize(is, test_type_serde(), test_type_equal(), 0));
+  REQUIRE(test_allocator_rejected == 0);
 }
 
 } /* namespace datasketches */

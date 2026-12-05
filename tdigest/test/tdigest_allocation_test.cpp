@@ -23,6 +23,7 @@
 
 #include "tdigest.hpp"
 #include "test_allocator.hpp"
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -240,6 +241,17 @@ TEST_CASE("tdigest allocation: failure at each allocation of a merge", "[tdigest
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+
+TEST_CASE("tdigest: stream reader allocates as the data arrives", "[tdigest]") {
+  using tdigest_test = tdigest<double, test_allocator<double>>;
+  tdigest_test td(100, test_allocator<double>(0));
+  for (int i = 0; i < 10000; ++i) td.update(i);
+  td.update(-1.0); // a buffered value
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  td.serialize(s);
+  check_stream_counts(s.str(), [](std::istream& is) { tdigest_test::deserialize(is, test_allocator<double>(0)); });
 }
 
 } /* namespace datasketches */

@@ -30,6 +30,9 @@ namespace datasketches {
 
 extern long long test_allocator_total_bytes;
 extern long long test_allocator_net_allocations;
+// if positive, an allocation of more bytes than this throws std::bad_alloc and is counted in test_allocator_rejected
+extern long long test_allocator_max_bytes;
+extern long long test_allocator_rejected;
 
 template <class T> class test_allocator {
 public:
@@ -66,6 +69,10 @@ public:
   }
 
   pointer allocate(size_type n, const_pointer = 0) {
+    if (test_allocator_max_bytes > 0 && n > static_cast<size_type>(test_allocator_max_bytes) / sizeof(value_type)) {
+      ++test_allocator_rejected;
+      throw std::bad_alloc();
+    }
     void* p = ::operator new(n * sizeof(value_type));
     if (!p) throw std::bad_alloc();
     test_allocator_total_bytes += n * sizeof(value_type);

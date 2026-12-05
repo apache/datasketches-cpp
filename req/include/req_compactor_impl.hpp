@@ -566,13 +566,22 @@ template<typename T, typename C, typename A>
 template<typename S>
 auto req_compactor<T, C, A>::deserialize_items(std::istream& is, const S& serde, const A& allocator, uint32_t num)
 -> std::unique_ptr<T, items_deleter> {
+  // num is not trusted until the items arrive: read them into a vector that grows as they do,
+  // then move them into storage of the exact size
+  std::vector<T, A> read_items(allocator);
+  deserialize_in_chunks(is, serde, read_items, num);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
   A alloc(allocator);
   // an empty compactor has no storage
   std::unique_ptr<T, items_deleter> items(num > 0 ? alloc.allocate(num) : nullptr, items_deleter(allocator, false, num));
-  if (num > 0) serde.deserialize(is, items.get(), num);
-  // serde did not throw, enable destructors
+  uint32_t i = 0;
+  try {
+    for (; i < num; ++i) new (items.get() + i) T(std::move(read_items[i]));
+  } catch (...) {
+    for (uint32_t j = 0; j < i; ++j) items.get()[j].~T();
+    throw;
+  }
   items.get_deleter().set_destroy(true);
-  if (!is.good()) throw std::runtime_error("error reading from std::istream");
   return items;
 }
 

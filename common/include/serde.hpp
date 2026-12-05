@@ -27,6 +27,7 @@
 #include <string>
 #include <exception>
 
+#include "common_defs.hpp"
 #include "memory_operations.hpp"
 
 namespace datasketches {
@@ -166,18 +167,9 @@ struct serde<std::string> {
         uint32_t length;
         is.read((char*)&length, sizeof(length));
         if (!is.good()) { break; }
-        // A stream cannot say how many bytes remain, so the length is not trusted:
-        // read in chunks and grow the string as the bytes arrive, stopping at the first failed read
-        const uint32_t max_chunk = 4096;
+        // the length is not trusted until the bytes have arrived
         std::string str;
-        uint32_t remaining = length;
-        while (remaining > 0 && is.good()) {
-          const uint32_t chunk = remaining < max_chunk ? remaining : max_chunk;
-          const size_t old_size = str.size();
-          str.resize(old_size + chunk);
-          is.read(&str[old_size], chunk);
-          remaining -= chunk;
-        }
+        read_in_chunks(is, str, length);
         if (!is.good()) { break; }
         new (&items[i]) std::string(std::move(str));
       }
