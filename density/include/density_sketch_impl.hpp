@@ -358,8 +358,9 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
   // Predicting the number of levels seems hard so determining the exact remaining
   // size is also hard. But we need at least num_retained * dim * sizeof(T)
   // bytes for the points so we can check that.
-  size_t pt_size = sizeof(T) * dim;
-  ensure_minimum_memory(end_ptr - ptr, num_retained * pt_size);
+  // compare by division: num_retained * dim * sizeof(T) can exceed the range of size_t
+  const size_t pt_size = sizeof(T) * static_cast<size_t>(dim);
+  check_points_fit(end_ptr - ptr, num_retained, pt_size);
 
   // levels arrays
   Levels levels(allocator);
@@ -369,7 +370,7 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
     uint32_t level_size;
     ptr += copy_from_mem(ptr, level_size);
     check_level_size(level_size, num_to_read);
-    ensure_minimum_memory(end_ptr - ptr, level_size * pt_size);
+    check_points_fit(end_ptr - ptr, level_size, pt_size);
     Level lvl(allocator);
     lvl.reserve(level_size);
     for (uint32_t i = 0; i < level_size; ++i) {
@@ -386,6 +387,14 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
   if (ptr > end_ptr) throw std::runtime_error("Error deserializing sketch: Read beyond provided memory");
 
   return density_sketch(k, dim, num_retained, n, std::move(levels), kernel);
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_points_fit(size_t bytes_available, uint32_t num_points, size_t pt_size) {
+  if (num_points > 0 && (pt_size > bytes_available || num_points > bytes_available / pt_size)) {
+    throw std::out_of_range("Insufficient buffer size detected: " + std::to_string(num_points) + " points of "
+        + std::to_string(pt_size) + " bytes, " + std::to_string(bytes_available) + " bytes available");
+  }
 }
 
 template<typename T, typename K, typename A>

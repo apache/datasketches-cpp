@@ -220,6 +220,8 @@ private:
   static void check_serial_version(uint8_t serial_version);
   static void check_family_id(uint8_t family_id, uint8_t serial_version);
   static void check_header_validity(uint8_t preamble_ints, uint8_t flags_byte, uint8_t serial_version);
+  // throws std::out_of_range unless num_points points of pt_size bytes fit in bytes_available
+  static void check_points_fit(size_t bytes_available, uint32_t num_points, size_t pt_size);
   static void check_dim(uint32_t dim);
   static void check_num_retained(uint32_t num_retained);
   static void check_level_size(uint32_t level_size, int64_t num_to_read);

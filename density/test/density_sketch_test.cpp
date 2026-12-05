@@ -571,6 +571,18 @@ TEST_CASE("density sketch: level sizes and dimension are checked on deserialize"
     check(bytes);
   }
 
+  // num_retained * dim * sizeof(float) and level_size * dim * sizeof(float) are 2^64: the checks must not wrap,
+  // and the stream reader must not allocate for points that have not arrived
+  SECTION("point sizes beyond the range of size_t") {
+    auto bytes = valid;
+    const size_t num_retained_offset = 12;
+    const uint32_t big = 1U << 31;
+    std::memcpy(bytes.data() + dim_offset, &big, sizeof(big));
+    std::memcpy(bytes.data() + num_retained_offset, &big, sizeof(big));
+    std::memcpy(bytes.data() + header_size, &big, sizeof(big));
+    check(bytes);
+  }
+
   // the stream reader must not reserve a level of points that have not arrived
   SECTION("large level the input does not hold") {
     auto bytes = valid;
