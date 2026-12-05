@@ -166,10 +166,17 @@ struct serde<std::string> {
         uint32_t length;
         is.read((char*)&length, sizeof(length));
         if (!is.good()) { break; }
+        // A stream cannot say how many bytes remain, so the length is not trusted:
+        // read in chunks and grow the string as the bytes arrive, stopping at the first failed read
+        const uint32_t max_chunk = 4096;
         std::string str;
-        str.reserve(length);
-        for (uint32_t j = 0; j < length; j++) {
-          str.push_back(static_cast<char>(is.get()));
+        uint32_t remaining = length;
+        while (remaining > 0 && is.good()) {
+          const uint32_t chunk = remaining < max_chunk ? remaining : max_chunk;
+          const size_t old_size = str.size();
+          str.resize(old_size + chunk);
+          is.read(&str[old_size], chunk);
+          remaining -= chunk;
         }
         if (!is.good()) { break; }
         new (&items[i]) std::string(std::move(str));

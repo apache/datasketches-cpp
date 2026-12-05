@@ -89,4 +89,42 @@ TEST_CASE("serde: string read failure", "[common]") {
   }
 }
 
+// A length that the stream does not hold must be rejected without reserving that length up front
+// and without reading byte by byte to the end of it
+TEST_CASE("serde: string read with a length the stream does not hold", "[common]") {
+  for (uint32_t length: {uint32_t(5000), uint32_t(0x10000000), uint32_t(0xFFFFFFFF)}) {
+    for (bool exceptions: {false, true}) {
+      CAPTURE(length, exceptions);
+      std::string bytes(reinterpret_cast<const char*>(&length), sizeof(length));
+      bytes += "abc";
+      std::istringstream is(bytes);
+      if (exceptions) is.exceptions(std::ios::failbit | std::ios::badbit);
+      std::allocator<std::string> alloc;
+      std::string* read = alloc.allocate(1);
+      REQUIRE_THROWS_AS(serde<std::string>().deserialize(is, read, 1), std::runtime_error);
+      alloc.deallocate(read, 1);
+    }
+  }
+}
+
+// strings longer than the chunk the stream reader reads at a time, and of a chunk exactly, round-trip
+TEST_CASE("serde: string stream round trip across chunks", "[common]") {
+  std::string items[4];
+  items[0] = "";
+  items[1] = std::string(4096, 'a');
+  items[2] = std::string(3 * 4096 + 17, 'b');
+  for (size_t j = 0; j < 10000; ++j) items[3].push_back(static_cast<char>('a' + j % 26));
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  serde<std::string>().serialize(s, items, 4);
+  std::allocator<std::string> alloc;
+  std::string* read = alloc.allocate(4);
+  serde<std::string>().deserialize(s, read, 4);
+  for (unsigned i = 0; i < 4; ++i) {
+    CAPTURE(i);
+    REQUIRE(read[i] == items[i]);
+    read[i].~basic_string();
+  }
+  alloc.deallocate(read, 4);
+}
+
 } /* namespace datasketches */
