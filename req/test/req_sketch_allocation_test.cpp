@@ -403,6 +403,8 @@ TEST_CASE("req sketch allocation: failure at each allocation of a merge", "[req_
           const auto source_bytes = bytes(source);
           for (long fail_at = 0; ; ++fail_at) {
             sketch_type target = make_sketch(0, target_n, control, hra);
+            // a query builds the sorted view, which points to the items of the target (and sorts level 0)
+            const std::string median_before = target_n > 0 ? target.get_quantile(0.5) : std::string();
             const auto target_bytes = bytes(target);
             control.arm(fail_at);
             try {
@@ -417,6 +419,7 @@ TEST_CASE("req sketch allocation: failure at each allocation of a merge", "[req_
               REQUIRE(bytes(source) == source_bytes);
               if (target.get_n() == static_cast<uint64_t>(target_n)) {
                 REQUIRE(bytes(target) == target_bytes); // the merge failed
+                if (target_n > 0) REQUIRE(target.get_quantile(0.5) == median_before);
               } else {
                 REQUIRE(target.get_n() == static_cast<uint64_t>(target_n + source_n)); // the compaction that follows failed
               }

@@ -213,6 +213,9 @@ void req_sketch<T, C, A>::merge(FwdSk&& other) {
   optional<T> new_max;
   bool is_new_min = false;
   bool is_new_max = false;
+  // preparing can move the items of a compactor to larger storage, so the sorted view, which points to them,
+  // must go even if the merge then fails
+  reset_sorted_view();
   try {
     // grow until this has at least as many compactors as other
     while (get_num_levels() < other_num_levels) grow();
@@ -230,7 +233,6 @@ void req_sketch<T, C, A>::merge(FwdSk&& other) {
     throw;
   }
   // nothing below allocates or copies
-  reset_sorted_view();
   size_t i = 0;
   try {
     for (; i < other_num_levels; ++i) compactors_[i].merge_commit(other.compactors_[i]);
