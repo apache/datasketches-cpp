@@ -183,6 +183,8 @@ public:
    *
    * <p>If the sketch is empty this throws std::runtime_error.
    *
+   * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
+   *
    * @param rank normalized rank (from 0 to 1 inclusive)
    * @return quantile value corresponding to the given rank
    */

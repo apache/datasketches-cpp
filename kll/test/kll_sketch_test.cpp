@@ -21,6 +21,7 @@
 #include <string>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstring>
 #include <sstream>
 #include <fstream>
@@ -88,6 +89,9 @@ TEST_CASE("kll sketch", "[kll_sketch]") {
     kll_float_sketch sketch(200, std::less<float>(), 0);
     sketch.update(0); // has to be non-empty to reach the check
     REQUIRE_THROWS_AS(sketch.get_quantile(-1), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_quantile(1.5), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_quantile(std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_sorted_view().get_quantile(std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
   }
 
   SECTION("one item") {

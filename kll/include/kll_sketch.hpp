@@ -360,6 +360,8 @@ class kll_sketch {
      * <p>For non-arithmetic types, the returned reference refers to an item of this sketch, so it
      * must not be used after this sketch is updated, merged, assigned to, moved or destroyed.
      *
+     * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
+     *
      * @param rank of an item in the hypothetical sorted stream.
      * @param inclusive if true, the given rank is considered inclusive (includes weight of an item)
      *

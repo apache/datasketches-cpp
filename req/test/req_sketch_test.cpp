@@ -999,4 +999,14 @@ TEST_CASE("req sketch: compaction and merge use the sketch's comparator", "[req_
   REQUIRE_THROWS_AS(sketch.get_CDF(ascending, 2), std::invalid_argument);
 }
 
+TEST_CASE("req sketch: get_quantile rejects a rank outside [0, 1]", "[req_sketch]") {
+  req_sketch<float> sketch(12);
+  sketch.update(1.0f); // has to be non-empty to reach the check
+  REQUIRE_THROWS_AS(sketch.get_quantile(-0.5), std::invalid_argument);
+  REQUIRE_THROWS_AS(sketch.get_quantile(1.5), std::invalid_argument);
+  REQUIRE_THROWS_AS(sketch.get_quantile(std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+  REQUIRE(sketch.get_quantile(0) == 1.0f);
+  REQUIRE(sketch.get_quantile(1) == 1.0f);
+}
+
 } /* namespace datasketches */

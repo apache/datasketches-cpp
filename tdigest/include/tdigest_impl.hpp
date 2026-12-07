@@ -183,9 +183,7 @@ double tdigest<T, A>::get_rank(T value) const {
 template<typename T, typename A>
 T tdigest<T, A>::get_quantile(double rank) const {
   if (is_empty()) throw std::runtime_error("operation is undefined for an empty sketch");
-  if ((rank < 0.0) || (rank > 1.0)) {
-    throw std::invalid_argument("Normalized rank cannot be less than 0 or greater than 1");
-  }
+  check_normalized_rank(rank);
   const_cast<tdigest*>(this)->compress(); // side effect
   if (centroids_.size() == 1) return centroids_.front().get_mean();
 

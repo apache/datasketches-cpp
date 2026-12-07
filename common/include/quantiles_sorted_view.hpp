@@ -106,6 +106,8 @@ public:
    *
    * <p>If the view is empty this throws std::runtime_error.
    *
+   * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
+   *
    * @param rank of an item in the hypothetical sorted stream.
    * @param inclusive if true, the given rank is considered inclusive (includes weight of an item)
    *
