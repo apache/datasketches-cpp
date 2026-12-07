@@ -276,6 +276,9 @@ public:
    * There may be items omitted from the set with true frequencies greater than the
    * threshold (false negatives).</p>
    *
+   * <p>If the threshold is lower than get_maximum_error(), then get_maximum_error() will be used instead.
+   * For integer weights, it has no effect on NO_FALSE_NEGATIVES.</p>
+   *
    * @param err_type determines whether no false positives or no false negatives are desired.
    * @param threshold to include items in the result list
    * @return an array of frequent items
