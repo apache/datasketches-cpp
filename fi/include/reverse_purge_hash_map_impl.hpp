@@ -350,7 +350,6 @@ void reverse_purge_hash_map<K, V, H, E, A>::resize(uint8_t lg_new_size) {
 
 template<typename K, typename V, typename H, typename E, typename A>
 V reverse_purge_hash_map<K, V, H, E, A>::purge() {
-  // num_active_ is capacity + 1 here. Sample at most the capacity, as Java, Go and Rust do.
   const uint32_t limit = std::min(std::min(MAX_SAMPLE_SIZE, get_capacity()), num_active_);
   uint32_t num_samples = 0;
   uint32_t i = 0;
