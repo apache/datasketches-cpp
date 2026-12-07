@@ -86,7 +86,7 @@ private:
   void subtract_and_keep_positive_only(V amount);
   void hash_delete(uint32_t probe);
   uint32_t internal_adjust_or_insert(const K& key, V value);
-  V resize_or_purge_if_needed();
+  V resize_or_purge_if_needed(uint32_t new_key_index);
   void resize(uint8_t lg_new_size);
   V purge();
 };
