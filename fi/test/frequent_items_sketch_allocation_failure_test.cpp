@@ -25,11 +25,16 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "frequent_items_sketch.hpp"
 #include "test_allocator.hpp"
 
 namespace datasketches {
+
+// MSVC debug strings allocate a helper object through their allocator, even in their noexcept move,
+// so failing those allocations would terminate
+#if !(defined(_MSC_VER) && _ITERATOR_DEBUG_LEVEL > 0)
 
 namespace {
 
@@ -105,6 +110,7 @@ std::vector<uint8_t> bytes(const sketch_type& sketch) {
 }
 
 // disarms the control, then checks that the sketch still updates, queries and serializes
+// (the query and the serialization read every key, including a slot left with no key)
 void check_usable(sketch_type& sketch, allocation_control& control) {
   control.disarm();
   const uint64_t total_weight = sketch.get_total_weight();
@@ -114,6 +120,16 @@ void check_usable(sketch_type& sketch, allocation_control& control) {
   REQUIRE(sketch.get_estimate(item) >= 5);
   REQUIRE(sketch.get_frequent_items(NO_FALSE_POSITIVES).size() <= sketch.get_num_active_items());
   REQUIRE(bytes(sketch).size() > 0);
+}
+
+// a failed merge keeps the error bound of both sketches, and counts each item it took once
+void check_failed_merge(const sketch_type& target, uint64_t min_error, bool may_have_purged) {
+  REQUIRE(target.get_maximum_error() >= min_error);
+  if (may_have_purged) return;
+  // with no purge, the weights in the map add up to the total weight
+  uint64_t sum = 0;
+  for (const auto& row: target.get_frequent_items(NO_FALSE_POSITIVES, 0)) sum += row.get_lower_bound();
+  REQUIRE(sum == target.get_total_weight());
 }
 
 // Fails each allocation of an update in turn, until the update completes.
@@ -195,7 +211,8 @@ TEST_CASE("frequent items: allocation failure in a constructor, copy or assignme
 
   {
     control.disarm();
-    const sketch_type source = make_sketch(6, 3, 0, 20, control);
+    const int num_items = 20;
+    const sketch_type source = make_sketch(6, 3, 0, num_items, control);
     const auto source_bytes = bytes(source);
     const long long net_allocations = test_allocator_net_allocations;
     failures_tested = 0;
@@ -213,8 +230,8 @@ TEST_CASE("frequent items: allocation failure in a constructor, copy or assignme
         ++failures_tested;
       }
     }
-    // the 3 arrays of the map and the 20 items
-    REQUIRE(failures_tested == 23);
+    // the 3 arrays of the map and the items
+    REQUIRE(failures_tested == 3 + num_items);
 
     failures_tested = 0;
     for (long fail_at = 0; ; ++fail_at) {
@@ -233,7 +250,7 @@ TEST_CASE("frequent items: allocation failure in a constructor, copy or assignme
         ++failures_tested;
       }
     }
-    REQUIRE(failures_tested == 23);
+    REQUIRE(failures_tested == 3 + num_items);
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
@@ -242,14 +259,13 @@ TEST_CASE("frequent items: allocation failure in a constructor, copy or assignme
 TEST_CASE("frequent items: a failed update leaves the sketch unchanged", "[frequent_items_sketch]") {
   test_allocator_total_bytes = 0;
   test_allocator_net_allocations = 0;
-  // a new item without a resize, a new item that grows the map from 8 to 16 slots,
+  // (lg_max, count): a new item without a resize, a new item that grows the map from 8 to 16 slots,
   // and a new item that makes the map purge at its maximum size
-  for (uint8_t lg_max: {6, 3}) {
-    for (int count: {2, 6}) {
-      CAPTURE(lg_max, count);
-      REQUIRE(check_update_failures<false>(lg_max, 3, count) > 0);
-      check_update_failures<true>(lg_max, 3, count); // the helper checks each failure
-    }
+  for (const auto& c: {std::make_pair(6, 2), std::make_pair(6, 6), std::make_pair(3, 6)}) {
+    CAPTURE(c.first, c.second);
+    REQUIRE(check_update_failures<false>(c.first, 3, c.second) > 0);
+    // a moved item allocates only when the map grows, so this may test no failure
+    check_update_failures<true>(c.first, 3, c.second);
   }
   // lvalue: the item copy and the 3 arrays of the larger map. rvalue: the 3 arrays
   REQUIRE(check_update_failures<false>(6, 3, 6) == 4);
@@ -267,15 +283,20 @@ TEST_CASE("frequent items: a failed merge leaves the sketch usable", "[frequent_
     CAPTURE(lg_max);
     const sketch_type source = make_sketch(lg_max, 3, 5, 30, control);
     const auto source_bytes = bytes(source);
+    const bool purges = lg_max == 4;
+    if (purges) REQUIRE(source.get_maximum_error() > 0);
     long failures_tested = 0;
     for (long fail_at = 0; ; ++fail_at) {
       sketch_type target = make_sketch(lg_max, 3, 0, 10, control);
+      const uint64_t min_error = target.get_maximum_error() + source.get_maximum_error();
       control.arm(fail_at);
       try {
         target.merge(source);
         control.disarm();
         break;
       } catch (const std::bad_alloc&) {
+        control.disarm();
+        check_failed_merge(target, min_error, purges);
         check_usable(target, control);
         REQUIRE(bytes(source) == source_bytes);
         ++failures_tested;
@@ -285,6 +306,7 @@ TEST_CASE("frequent items: a failed merge leaves the sketch usable", "[frequent_
     failures_tested = 0;
     for (long fail_at = 0; ; ++fail_at) {
       sketch_type target = make_sketch(lg_max, 3, 0, 10, control);
+      const uint64_t min_error = target.get_maximum_error() + source.get_maximum_error();
       sketch_type moved_source(source);
       control.arm(fail_at);
       try {
@@ -292,12 +314,14 @@ TEST_CASE("frequent items: a failed merge leaves the sketch usable", "[frequent_
         control.disarm();
         break;
       } catch (const std::bad_alloc&) {
+        control.disarm();
+        check_failed_merge(target, min_error, purges);
         check_usable(target, control);
         ++failures_tested;
       }
     }
     // a grow allocates, a purge moves keys without allocating
-    if (lg_max == 6) REQUIRE(failures_tested > 0); else REQUIRE(failures_tested == 0);
+    if (purges) REQUIRE(failures_tested == 0); else REQUIRE(failures_tested > 0);
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
@@ -310,6 +334,7 @@ TEST_CASE("frequent items: a key whose copy throws is not destroyed", "[frequent
   allocation_control control;
   {
     const guarded_sketch source = make_guarded_sketch(6, 20, control);
+    long failures_tested = 0;
     for (long fail_at = 0; ; ++fail_at) {
       control.arm(fail_at);
       try {
@@ -318,31 +343,42 @@ TEST_CASE("frequent items: a key whose copy throws is not destroyed", "[frequent
         break;
       } catch (const std::bad_alloc&) {
         control.disarm();
+        ++failures_tested;
       }
     }
+    REQUIRE(failures_tested > 0);
   }
   REQUIRE(guarded_key::bad_destructions == 0);
   // lg_max 6 only: with no move constructor, the resize copies the keys. A purge would copy them too,
   // and a failed copy there is not handled.
+  long failures_tested = 0;
   for (long fail_at = 0; ; ++fail_at) {
     guarded_sketch sketch = make_guarded_sketch(6, 6, control);
+    const uint64_t total_weight = sketch.get_total_weight();
     // an lvalue, so that the map copies the key and the copy can fail
     const guarded_key key(make_item(100, control));
     control.arm(fail_at);
     try {
       sketch.update(key, 7);
       control.disarm();
+      REQUIRE(sketch.get_estimate(key) == 7);
       break;
     } catch (const std::bad_alloc&) {
       control.disarm();
       REQUIRE(sketch.get_num_active_items() == 6);
+      REQUIRE(sketch.get_total_weight() == total_weight);
+      REQUIRE(sketch.get_estimate(key) == 0);
+      for (int i = 0; i < 6; ++i) REQUIRE(sketch.get_estimate(guarded_key(make_item(i, control))) == static_cast<uint64_t>(i % 3 + 1));
+      ++failures_tested;
     }
   }
+  REQUIRE(failures_tested > 0);
   REQUIRE(guarded_key::bad_destructions == 0);
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
 }
 
+// also passes on master: guards that these updates stay free of allocations
 TEST_CASE("frequent items: an update that needs no allocation succeeds when every allocation fails",
     "[frequent_items_sketch]") {
   test_allocator_total_bytes = 0;
@@ -364,6 +400,8 @@ TEST_CASE("frequent items: an update that needs no allocation succeeds when ever
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
 }
+
+#endif
 
 namespace {
 
@@ -389,6 +427,7 @@ struct non_assignable_equal {
 
 } // namespace
 
+// also passes on master: guards resize() against assigning the map
 TEST_CASE("frequent items: a non-assignable allocator and equality functor", "[frequent_items_sketch]") {
   using sketch = frequent_items_sketch<int, uint64_t, std::hash<int>, non_assignable_equal,
       non_assignable_allocator<int>>;
@@ -398,6 +437,17 @@ TEST_CASE("frequent items: a non-assignable allocator and equality functor", "[f
   REQUIRE(s.get_num_active_items() == 100);
   REQUIRE(s.get_total_weight() == 100);
   REQUIRE(s.get_estimate(42) == 1);
+
+  sketch other(10, 3, non_assignable_equal(), non_assignable_allocator<int>());
+  for (int i = 50; i < 150; ++i) other.update(i);
+  sketch moved(other);
+  s.merge(other);
+  s.merge(std::move(moved));
+  REQUIRE(s.get_num_active_items() == 150);
+  REQUIRE(s.get_total_weight() == 300);
+  REQUIRE(s.get_estimate(42) == 1);
+  REQUIRE(s.get_estimate(60) == 3);
+  REQUIRE(s.get_estimate(120) == 2);
 }
 
 } /* namespace datasketches */

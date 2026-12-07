@@ -49,6 +49,8 @@ enum frequent_items_error_type {
  * For sketches containing strings, cross-language portability depends on
  * using compatible string encodings. This class does not by itself enforce
  * UTF-8 validity for all string inputs.
+ *
+ * Hashing, comparing and moving items must not throw.
  */
 template<
   typename T,
@@ -128,6 +130,8 @@ public:
    * The other sketch may be of a different size.
    * If sketches contain strings, callers are responsible for ensuring that
    * both sketches were built using compatible string encodings.
+   * If this throws, this sketch stays valid but can hold part of the other sketch,
+   * so merging the other sketch again counts that part twice.
    * @param other sketch to be merged into this (lvalue)
    */
   void merge(const frequent_items_sketch& other);
@@ -137,6 +141,8 @@ public:
    * The other sketch may be of a different size.
    * If sketches contain strings, callers are responsible for ensuring that
    * both sketches were built using compatible string encodings.
+   * If this throws, this sketch stays valid but can hold part of the other sketch,
+   * so merging the other sketch again counts that part twice.
    * @param other sketch to be merged into this (rvalue)
    */
   void merge(frequent_items_sketch&& other);

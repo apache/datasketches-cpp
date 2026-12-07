@@ -310,15 +310,15 @@ uint32_t reverse_purge_hash_map<K, V, H, E, A>::internal_adjust_or_insert(const 
 }
 
 template<typename K, typename V, typename H, typename E, typename A>
-V reverse_purge_hash_map<K, V, H, E, A>::resize_or_purge_if_needed(uint32_t new_index) {
+V reverse_purge_hash_map<K, V, H, E, A>::resize_or_purge_if_needed(uint32_t new_key_index) {
   if (num_active_ > get_capacity()) {
     if (lg_cur_size_ < lg_max_size_) { // can grow
       try {
         resize(lg_cur_size_ + 1);
       } catch (...) {
-        // resize() builds the larger map separately, so take the new key out of this one
-        keys_[new_index].~K();
-        states_[new_index] = 0;
+        // resize() left this map unchanged, so remove the new key
+        keys_[new_key_index].~K();
+        states_[new_key_index] = 0;
         num_active_--;
         throw;
       }
@@ -343,8 +343,9 @@ void reverse_purge_hash_map<K, V, H, E, A>::resize(uint8_t lg_new_size) {
       resized.adjust_or_insert(std::move(keys_[i]), values_[i]);
     }
   }
-  // equal_ and allocator_ may not be assignable, so swap only the buffers
+  // equal_ and allocator_ may not be assignable, so swap only the buffers and their sizes
   std::swap(lg_cur_size_, resized.lg_cur_size_);
+  std::swap(num_active_, resized.num_active_);
   std::swap(keys_, resized.keys_);
   std::swap(values_, resized.values_);
   std::swap(states_, resized.states_);
