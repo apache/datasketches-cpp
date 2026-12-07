@@ -353,7 +353,7 @@ void reverse_purge_hash_map<K, V, H, E, A>::resize(uint8_t lg_new_size) {
 
 template<typename K, typename V, typename H, typename E, typename A>
 V reverse_purge_hash_map<K, V, H, E, A>::purge() {
-  const uint32_t limit = std::min(MAX_SAMPLE_SIZE, num_active_);
+  const uint32_t limit = std::min(std::min(MAX_SAMPLE_SIZE, get_capacity()), num_active_);
   uint32_t num_samples = 0;
   uint32_t i = 0;
   // A temporary of at most MAX_SAMPLE_SIZE values: on the stack rather than from the allocator, which need not be
