@@ -136,6 +136,7 @@ void density_sketch<T, K, A>::compact() {
     if (levels_[height].size() >= k_) {
       if (height + 1 >= levels_.size()) levels_.push_back(Level(levels_.get_allocator()));
       compact_level(height);
+      while (levels_.size() > 1 && levels_.back().empty()) levels_.pop_back();
       break;
     }
   }

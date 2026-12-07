@@ -258,6 +258,37 @@ TEST_CASE("serialize stream", "[density_sketch]") {
   }
 }
 
+TEST_CASE("density sketch: no trailing empty top levels on stream round trip", "[density_sketch]") {
+  struct zero_kernel {
+    double operator()(const std::vector<double>&, const std::vector<double>&) const { return 0.0; }
+  };
+  using sketch_type = density_sketch<double, zero_kernel>;
+  sketch_type sketch(2, 1, zero_kernel());
+  sketch.update(std::vector<double>{1});
+  sketch.update(std::vector<double>{2});
+
+  // A zero first bit and the zero kernel discard both points, leaving only the new point in level 0.
+  const auto saved_bits = random_utils::random_bit;
+  random_utils::random_bit.seed(0);
+  sketch.update(std::vector<double>{3});
+  random_utils::random_bit = saved_bits;
+  REQUIRE(sketch.get_n() == 3);
+  REQUIRE(sketch.get_num_retained() == 1);
+
+  const auto bytes = sketch.serialize();
+  REQUIRE(bytes.size() == 24 + sizeof(uint32_t) + sketch.get_num_retained() * sizeof(double));
+  std::stringstream ss;
+  sketch.serialize(ss);
+  sketch.serialize(ss);
+  for (int i = 0; i < 2; ++i) {
+    const auto copy = sketch_type::deserialize(ss, zero_kernel());
+    REQUIRE(copy.get_n() == sketch.get_n());
+    REQUIRE(copy.get_num_retained() == sketch.get_num_retained());
+    REQUIRE(copy.serialize() == bytes);
+  }
+  REQUIRE(ss.peek() == std::char_traits<char>::eof());
+}
+
 TEST_CASE("density sketch: custom allocator", "[density_sketch]") {
   using alloc = test_allocator<double>;
   using sketch = density_sketch<double, gaussian_kernel<double>, alloc>;
