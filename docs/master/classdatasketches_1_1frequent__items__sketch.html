@@ -98,6 +98,14 @@ Classes</h2></td></tr>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a225f700985a82a592a6fd7dc685d6044" id="r_a225f700985a82a592a6fd7dc685d6044"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a> (uint8_t lg_max_map_size, uint8_t lg_start_map_size=LG_MIN_MAP_SIZE, const E &amp;equal=E(), const A &amp;allocator=A())</td></tr>
 <tr class="memdesc:a225f700985a82a592a6fd7dc685d6044"><td class="mdescLeft">&#160;</td><td class="mdescRight">Construct this sketch with parameters lg_max_map_size and lg_start_map_size.  <br /></td></tr>
+<tr class="memitem:a3f5fbc025e8aa864dcc98b664f1ae587" id="r_a3f5fbc025e8aa864dcc98b664f1ae587"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3f5fbc025e8aa864dcc98b664f1ae587">frequent_items_sketch</a> (const frequent_items_sketch &amp;other)=default</td></tr>
+<tr class="memdesc:a3f5fbc025e8aa864dcc98b664f1ae587"><td class="mdescLeft">&#160;</td><td class="mdescRight">Copy constructor.  <br /></td></tr>
+<tr class="memitem:a694c2b0fde2ec40d6613f8e703edbad9" id="r_a694c2b0fde2ec40d6613f8e703edbad9"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a694c2b0fde2ec40d6613f8e703edbad9">frequent_items_sketch</a> (frequent_items_sketch &amp;&amp;other)=default</td></tr>
+<tr class="memdesc:a694c2b0fde2ec40d6613f8e703edbad9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Move constructor.  <br /></td></tr>
+<tr class="memitem:a0479622a9c4052e19de8950601a13fd0" id="r_a0479622a9c4052e19de8950601a13fd0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0479622a9c4052e19de8950601a13fd0">operator=</a> (const <a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a> &amp;other)</td></tr>
+<tr class="memdesc:a0479622a9c4052e19de8950601a13fd0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Copy assignment.  <br /></td></tr>
+<tr class="memitem:a44d95081951db8fe2759fc2ac09dd298" id="r_a44d95081951db8fe2759fc2ac09dd298"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44d95081951db8fe2759fc2ac09dd298">operator=</a> (<a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a> &amp;&amp;other)=default</td></tr>
+<tr class="memdesc:a44d95081951db8fe2759fc2ac09dd298"><td class="mdescLeft">&#160;</td><td class="mdescRight">Move assignment.  <br /></td></tr>
 <tr class="memitem:a61957693a9a6d2b20882579d40e4f775" id="r_a61957693a9a6d2b20882579d40e4f775"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a61957693a9a6d2b20882579d40e4f775">update</a> (const T &amp;item, W weight=1)</td></tr>
 <tr class="memdesc:a61957693a9a6d2b20882579d40e4f775"><td class="mdescLeft">&#160;</td><td class="mdescRight">Update this sketch with an item and a positive weight (frequency count).  <br /></td></tr>
 <tr class="memitem:a1217d7712089fac3876c35b210ac4c5e" id="r_a1217d7712089fac3876c35b210ac4c5e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1217d7712089fac3876c35b210ac4c5e">update</a> (T &amp;&amp;item, W weight=1)</td></tr>
@@ -155,10 +163,11 @@ Static Public Member Functions</h2></td></tr>
 <div class="textblock"><div class="compoundTemplParams">template&lt;typename T, typename W = uint64_t, typename H = std::hash&lt;T&gt;, typename E = std::equal_to&lt;T&gt;, typename A = std::allocator&lt;T&gt;&gt;<br />
 class datasketches::frequent_items_sketch&lt; T, W, H, E, A &gt;</div><p>Frequent Items sketch. </p>
 <p>Based on Java implementation here: <a href="https://github.com/apache/datasketches-java/blob/master/src/main/java/org/apache/datasketches/frequencies/ItemsSketch.java">https://github.com/apache/datasketches-java/blob/master/src/main/java/org/apache/datasketches/frequencies/ItemsSketch.java</a> </p><dl class="section author"><dt>Author</dt><dd>Alexander Saydakov</dd></dl>
-<p>Sketch that may retain string values. For sketches containing strings, cross-language portability depends on using compatible string encodings. This class does not by itself enforce UTF-8 validity for all string inputs. </p>
+<p>Sketch that may retain string values. For sketches containing strings, cross-language portability depends on using compatible string encodings. This class does not by itself enforce UTF-8 validity for all string inputs.</p>
+<p>Hashing, comparing and moving items must not throw. </p>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a225f700985a82a592a6fd7dc685d6044" name="a225f700985a82a592a6fd7dc685d6044"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a225f700985a82a592a6fd7dc685d6044">&#9670;&#160;</a></span>frequent_items_sketch()</h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a225f700985a82a592a6fd7dc685d6044">&#9670;&#160;</a></span>frequent_items_sketch() <span class="overload">[1/3]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -209,7 +218,141 @@ template&lt;typename T, typename W, typename H, typename E, typename A&gt; </div
 
 </div>
 </div>
+<a id="a3f5fbc025e8aa864dcc98b664f1ae587" name="a3f5fbc025e8aa864dcc98b664f1ae587"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3f5fbc025e8aa864dcc98b664f1ae587">&#9670;&#160;</a></span>frequent_items_sketch() <span class="overload">[2/3]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T, typename W = uint64_t, typename H = std::hash&lt;T&gt;, typename E = std::equal_to&lt;T&gt;, typename A = std::allocator&lt;T&gt;&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">frequent_items_sketch </td>
+          <td>(</td>
+          <td class="paramtype">const frequent_items_sketch&lt; T, W, H, E, A &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Copy constructor. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">other</td><td>sketch to be copied </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="a694c2b0fde2ec40d6613f8e703edbad9" name="a694c2b0fde2ec40d6613f8e703edbad9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a694c2b0fde2ec40d6613f8e703edbad9">&#9670;&#160;</a></span>frequent_items_sketch() <span class="overload">[3/3]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T, typename W = uint64_t, typename H = std::hash&lt;T&gt;, typename E = std::equal_to&lt;T&gt;, typename A = std::allocator&lt;T&gt;&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">frequent_items_sketch </td>
+          <td>(</td>
+          <td class="paramtype">frequent_items_sketch&lt; T, W, H, E, A &gt; &amp;&amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Move constructor. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">other</td><td>sketch to be moved </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="a0479622a9c4052e19de8950601a13fd0" name="a0479622a9c4052e19de8950601a13fd0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0479622a9c4052e19de8950601a13fd0">&#9670;&#160;</a></span>operator=() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T, typename W, typename H, typename E, typename A&gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a>&lt; T, W, H, E, A &gt; &amp; operator= </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a>&lt; T, W, H, E, A &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Copy assignment. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">other</td><td>sketch to be copied </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>reference to this sketch </dd></dl>
+
+</div>
+</div>
+<a id="a44d95081951db8fe2759fc2ac09dd298" name="a44d95081951db8fe2759fc2ac09dd298"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a44d95081951db8fe2759fc2ac09dd298">&#9670;&#160;</a></span>operator=() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename T, typename W = uint64_t, typename H = std::hash&lt;T&gt;, typename E = std::equal_to&lt;T&gt;, typename A = std::allocator&lt;T&gt;&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a> &amp; operator= </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a225f700985a82a592a6fd7dc685d6044">frequent_items_sketch</a>&lt; T, W, H, E, A &gt; &amp;&amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Move assignment. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">other</td><td>sketch to be moved </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>reference to this sketch </dd></dl>
+
+</div>
+</div>
 <a id="a61957693a9a6d2b20882579d40e4f775" name="a61957693a9a6d2b20882579d40e4f775"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a61957693a9a6d2b20882579d40e4f775">&#9670;&#160;</a></span>update() <span class="overload">[1/2]</span></h2>
 
@@ -264,7 +407,7 @@ template&lt;typename T, typename W, typename H, typename E, typename A&gt; </div
 </div><div class="memdoc">
 
 <p>Update this sketch with an item and a positive weight (frequency count). </p>
-<p>If cross-language portability is required, callers should ensure that the input string uses a compatible encoding (valid UTF-8). </p><dl class="params"><dt>Parameters</dt><dd>
+<p>If cross-language portability is required, callers should ensure that the input string uses a compatible encoding (valid UTF-8). The item may be moved from, even if the call throws. </p><dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">item</td><td>for which the weight should be increased (rvalue) </td></tr>
     <tr><td class="paramname">weight</td><td>the amount by which the weight of the item should be increased A count of zero is a no-op, and a negative count will throw an exception. </td></tr>
@@ -292,7 +435,7 @@ template&lt;typename T, typename W, typename H, typename E, typename A&gt; </div
 </div><div class="memdoc">
 
 <p>This function merges the other sketch into this one. </p>
-<p>The other sketch may be of a different size. If sketches contain strings, callers are responsible for ensuring that both sketches were built using compatible string encodings. </p><dl class="params"><dt>Parameters</dt><dd>
+<p>The other sketch may be of a different size. If sketches contain strings, callers are responsible for ensuring that both sketches were built using compatible string encodings. If this throws, this sketch stays valid but can hold part of the other sketch, so merging the other sketch again counts that part twice. </p><dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">other</td><td>sketch to be merged into this (lvalue) </td></tr>
   </table>
@@ -319,7 +462,7 @@ template&lt;typename T, typename W, typename H, typename E, typename A&gt; </div
 </div><div class="memdoc">
 
 <p>This function merges the other sketch into this one. </p>
-<p>The other sketch may be of a different size. If sketches contain strings, callers are responsible for ensuring that both sketches were built using compatible string encodings. </p><dl class="params"><dt>Parameters</dt><dd>
+<p>The other sketch may be of a different size. If sketches contain strings, callers are responsible for ensuring that both sketches were built using compatible string encodings. If this throws, this sketch stays valid but can hold part of the other sketch, so merging the other sketch again counts that part twice. </p><dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">other</td><td>sketch to be merged into this (rvalue) </td></tr>
   </table>
