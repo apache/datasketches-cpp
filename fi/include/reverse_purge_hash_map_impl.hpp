@@ -207,10 +207,13 @@ const E& reverse_purge_hash_map<K, V, H, E, A>::get_equal() const {
 
 template<typename K, typename V, typename H, typename E, typename A>
 typename reverse_purge_hash_map<K, V, H, E, A>::iterator reverse_purge_hash_map<K, V, H, E, A>::begin() const {
-  const uint32_t size = 1 << lg_cur_size_;
-  uint32_t i = 0;
-  while (i < size && !is_active(i)) i++;
-  return reverse_purge_hash_map<K, V, H, E, A>::iterator(this, i, 0);
+  iterator it(this, 0, 0);
+  // the scan below would loop forever on an empty map
+  if (num_active_ > 0) {
+    const uint32_t mask = (1 << lg_cur_size_) - 1;
+    while (!is_active(it.index)) it.index = (it.index + it.stride) & mask;
+  }
+  return it;
 }
 
 template<typename K, typename V, typename H, typename E, typename A>
