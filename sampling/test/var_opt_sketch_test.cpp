@@ -21,6 +21,7 @@
 
 #include <catch2/catch.hpp>
 
+#include <cstring>
 #include <vector>
 #include <string>
 #include <sstream>
@@ -574,6 +575,29 @@ TEST_CASE("varopt sketch: serialize with a header", "[var_opt_sketch]") {
     REQUIRE(copy.get_n() == sketch.get_n());
     REQUIRE_THROWS_AS(sketch.serialize(header_size, undersized_string_serde()), std::out_of_range);
   }
+}
+
+
+TEST_CASE("varopt sketch: h + r is checked without wrapping", "[var_opt_sketch]") {
+  var_opt_sketch<int> sk(5);
+  for (int i = 0; i < 6; ++i) sk.update(i);
+  const auto valid = sk.serialize();
+  // full mode: 4 preamble longs (32 bytes), h at offset 16, r at offset 20
+  std::vector<uint8_t> bytes(valid.begin(), valid.begin() + 32);
+  const uint32_t h = 7;
+  const uint32_t r = 0xFFFFFFFE; // h + r == k modulo 2^32
+  std::memcpy(bytes.data() + 16, &h, sizeof(h));
+  std::memcpy(bytes.data() + 20, &r, sizeof(r));
+  const double weight = 1.0;
+  for (uint32_t i = 0; i < h; ++i) {
+    const uint8_t* w = reinterpret_cast<const uint8_t*>(&weight);
+    bytes.insert(bytes.end(), w, w + sizeof(weight));
+  }
+
+  REQUIRE_THROWS_AS(var_opt_sketch<int>::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+  std::stringstream ss;
+  ss.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+  REQUIRE_THROWS_AS(var_opt_sketch<int>::deserialize(ss), std::invalid_argument);
 }
 
 }

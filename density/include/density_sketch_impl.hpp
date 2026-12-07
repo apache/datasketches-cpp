@@ -38,6 +38,7 @@ n_(0),
 levels_(1, Level(allocator), allocator)
 {
   check_k(k);
+  check_dim(dim);
 }
 
 template<typename T, typename K, typename A>
@@ -51,6 +52,7 @@ n_(n),
 levels_(std::move(levels))
 {
   check_k(k);
+  check_dim(dim);
 }
 
 template<typename T, typename K, typename A>
@@ -283,7 +285,9 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(std::istream& is, c
     return density_sketch(k, dim, kernel, allocator);
   }
 
+  check_dim(dim);
   const auto num_retained = read<uint32_t>(is);
+  check_num_retained(num_retained);
   const auto n = read<uint64_t>(is);
 
   // levels arrays
@@ -292,6 +296,8 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(std::istream& is, c
   int64_t num_to_read = num_retained; // num_retrained is uint32_t so this allows error checking
   while (num_to_read > 0) {
     const auto level_size = read<uint32_t>(is);
+    if (!is.good()) throw std::runtime_error("error reading from std::istream");
+    check_level_size(level_size, num_to_read);
     Level lvl(allocator);
     lvl.reserve(level_size);
     for (uint32_t i = 0; i < level_size; ++i) {
@@ -340,9 +346,11 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
     return density_sketch(k, dim, kernel, allocator);
   }
 
+  check_dim(dim);
   ensure_minimum_memory(size, PREAMBLE_INTS_LONG * sizeof(uint32_t));
   uint32_t num_retained;
   ptr += copy_from_mem(ptr, num_retained);
+  check_num_retained(num_retained);
   uint64_t n;
   ptr += copy_from_mem(ptr, n);
 
@@ -356,8 +364,10 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
   Levels levels(allocator);
   int64_t num_to_read = num_retained; // num_retained is uint32_t so this allows error checking
   while (num_to_read > 0) {
+    ensure_minimum_memory(end_ptr - ptr, sizeof(uint32_t));
     uint32_t level_size;
     ptr += copy_from_mem(ptr, level_size);
+    check_level_size(level_size, num_to_read);
     ensure_minimum_memory(end_ptr - ptr, level_size * pt_size);
     Level lvl(allocator);
     lvl.reserve(level_size);
@@ -375,6 +385,26 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
   if (ptr > end_ptr) throw std::runtime_error("Error deserializing sketch: Read beyond provided memory");
 
   return density_sketch(k, dim, num_retained, n, std::move(levels), kernel);
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_dim(uint32_t dim) {
+  if (dim == 0) throw std::invalid_argument("dimension must be at least 1");
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_num_retained(uint32_t num_retained) {
+  if (num_retained == 0) {
+    throw std::invalid_argument("Possible corruption: a non-empty sketch must retain at least one item");
+  }
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_level_size(uint32_t level_size, int64_t num_to_read) {
+  if (level_size > num_to_read) {
+    throw std::invalid_argument("Possible corruption: level size " + std::to_string(level_size)
+        + " exceeds the " + std::to_string(num_to_read) + " retained items left to read");
+  }
 }
 
 template<typename T, typename K, typename A>

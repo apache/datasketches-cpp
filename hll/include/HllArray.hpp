@@ -89,6 +89,7 @@ class HllArray : public HllSketchImpl<A> {
 
     // an HLL_8 register holds a value from 0 to 63
     static void checkHll8Registers(const uint8_t* registers, uint32_t numRegisters);
+    static void checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType);
 
     virtual AuxHashMap<A>* getAuxHashMap() const;
 

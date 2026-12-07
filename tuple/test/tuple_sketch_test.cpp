@@ -18,6 +18,7 @@
  */
 
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <stdexcept>
@@ -508,6 +509,40 @@ TEST_CASE("tuple sketch: serialize with a header", "[tuple_sketch]") {
     const auto copy = compact_tuple_sketch<std::string>::deserialize(bytes.data() + header_size, bytes.size() - header_size);
     REQUIRE(copy.get_num_retained() == sketch.get_num_retained());
     REQUIRE_THROWS_AS(sketch.serialize(header_size, undersized_string_serde()), std::out_of_range);
+  }
+}
+
+
+TEST_CASE("tuple sketch: preamble length is checked on deserialize", "[tuple_sketch]") {
+  auto update_sketch = update_tuple_sketch<double>::builder().build();
+  update_sketch.update(1, 1.0);
+  update_sketch.update(2, 1.0);
+  const auto valid = update_sketch.compact().serialize();
+  REQUIRE(valid[0] == 2);
+
+  auto check = [](const std::vector<uint8_t>& bytes) {
+    REQUIRE_THROWS(compact_tuple_sketch<double>::deserialize(bytes.data(), bytes.size()));
+    std::stringstream ss;
+    ss.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    REQUIRE_THROWS(compact_tuple_sketch<double>::deserialize(ss));
+  };
+
+  SECTION("0 preamble longs, header only") {
+    std::vector<uint8_t> bytes(valid.begin(), valid.begin() + 8);
+    bytes[0] = 0;
+    check(bytes);
+  }
+
+  SECTION("3 preamble longs, two longs given") {
+    std::vector<uint8_t> bytes(valid.begin(), valid.begin() + 16);
+    bytes[0] = 3;
+    check(bytes);
+  }
+
+  SECTION("4 preamble longs") {
+    auto bytes = valid;
+    bytes[0] = 4;
+    check(bytes);
   }
 }
 

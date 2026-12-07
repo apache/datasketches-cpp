@@ -17,7 +17,10 @@
  * under the License.
  */
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <sstream>
 #include <catch2/catch.hpp>
 
 #include <density_sketch.hpp>
@@ -496,6 +499,64 @@ TEST_CASE("density sketch: serialize with a header", "[density_sketch]") {
     REQUIRE(copy.get_n() == sketch.get_n());
     REQUIRE(copy.get_num_retained() == sketch.get_num_retained());
   }
+}
+
+
+TEST_CASE("density sketch: level sizes and dimension are checked on deserialize", "[density_sketch]") {
+  density_sketch<float> sk(10, 3);
+  sk.update(std::vector<float>{1, 2, 3});
+  const auto valid = sk.serialize();
+  const size_t header_size = 24; // 6 preamble ints
+  const size_t dim_offset = 8;
+  REQUIRE(valid.size() == header_size + sizeof(uint32_t) + 3 * sizeof(float));
+
+  auto check = [](const std::vector<uint8_t>& bytes) {
+    REQUIRE_THROWS(density_sketch<float>::deserialize(bytes.data(), bytes.size()));
+    std::stringstream ss;
+    ss.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    REQUIRE_THROWS(density_sketch<float>::deserialize(ss));
+  };
+
+  SECTION("empty levels to the end of the input") {
+    auto bytes = valid;
+    std::fill(bytes.begin() + header_size, bytes.end(), 0);
+    check(bytes);
+  }
+
+  SECTION("level larger than the retained items") {
+    auto bytes = valid;
+    const uint32_t level_size = 2;
+    std::memcpy(bytes.data() + header_size, &level_size, sizeof(level_size));
+    check(bytes);
+  }
+
+  SECTION("no retained items in a non-empty sketch") {
+    auto bytes = valid;
+    const size_t num_retained_offset = 12;
+    const uint32_t num_retained = 0;
+    std::memcpy(bytes.data() + num_retained_offset, &num_retained, sizeof(num_retained));
+    bytes.resize(header_size);
+    check(bytes);
+  }
+
+  SECTION("dimension 0") {
+    auto bytes = valid;
+    const uint32_t dim = 0;
+    std::memcpy(bytes.data() + dim_offset, &dim, sizeof(dim));
+    check(bytes);
+  }
+
+  SECTION("dimension 0, empty") {
+    density_sketch<float> empty(10, 3);
+    auto bytes = empty.serialize();
+    const uint32_t dim = 0;
+    std::memcpy(bytes.data() + dim_offset, &dim, sizeof(dim));
+    check(bytes);
+  }
+}
+
+TEST_CASE("density sketch: dimension must be at least 1", "[density_sketch]") {
+  REQUIRE_THROWS_AS(density_sketch<float>(10, 0), std::invalid_argument);
 }
 
 } /* namespace datasketches */

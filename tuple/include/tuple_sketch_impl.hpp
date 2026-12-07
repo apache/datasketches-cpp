@@ -508,12 +508,15 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(std::istream&
   if (!is_empty) {
     if (preamble_longs == 1) {
       num_entries = 1;
-    } else {
+    } else if (preamble_longs == 2 || preamble_longs == 3) {
       num_entries = read<uint32_t>(is);
       read<uint32_t>(is); // unused
-      if (preamble_longs > 2) {
+      if (preamble_longs == 3) {
         theta = read<uint64_t>(is);
       }
+    } else {
+      throw std::invalid_argument("Possible corruption: non-empty sketch with " + std::to_string(preamble_longs)
+          + " preamble longs, expected 1, 2 or 3");
     }
   }
   A alloc(allocator);
@@ -575,14 +578,16 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(const void* b
   if (!is_empty) {
     if (preamble_longs == 1) {
       num_entries = 1;
-    } else {
-      ensure_minimum_memory(size, 8); // read the first prelong before this method
+    } else if (preamble_longs == 2 || preamble_longs == 3) {
+      ensure_minimum_memory(size, static_cast<size_t>(preamble_longs) << 3);
       ptr += copy_from_mem(ptr, num_entries);
       ptr += sizeof(uint32_t); // unused
-      if (preamble_longs > 2) {
-        ensure_minimum_memory(size, (preamble_longs - 1) << 3);
+      if (preamble_longs == 3) {
         ptr += copy_from_mem(ptr, theta);
       }
+    } else {
+      throw std::invalid_argument("Possible corruption: non-empty sketch with " + std::to_string(preamble_longs)
+          + " preamble longs, expected 1, 2 or 3");
     }
   }
   const size_t keys_size_bytes = sizeof(uint64_t) * num_entries;
