@@ -101,11 +101,16 @@ inline void check_min_max(T min, T max) {
   }
 }
 
-inline uint64_t checked_compat_weight(double weight) {
-  if (!(weight >= 1 && weight < 18446744073709551616.0)) {
-    throw std::invalid_argument("Possible corruption: centroid weight must be at least 1 and fit 64 bits");
+// The weight type is uint64_t for double and uint32_t for float, so the upper
+// limit is 2^digits of that type.
+template<typename W>
+inline W checked_compat_weight(double weight) {
+  const double limit = std::ldexp(1.0, std::numeric_limits<W>::digits);
+  if (!(weight >= 1 && weight < limit)) {
+    throw std::invalid_argument("Possible corruption: centroid weight must be at least 1 and fit "
+      + std::to_string(std::numeric_limits<W>::digits) + " bits");
   }
-  return static_cast<uint64_t>(weight);
+  return static_cast<W>(weight);
 }
 
 // (a - b) / (c - d) for values whose differences may not be finite near the
@@ -674,7 +679,7 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
       check_not_nan(mean, "centroid mean");
       check_not_infinite(mean, "centroid mean");
       check_mean_in_range(mean, min, max);
-      const W weight = static_cast<W>(checked_compat_weight(weight_double));
+      const W weight = checked_compat_weight<W>(weight_double);
       c = centroid(mean, weight);
       add_weight_checked(total_weight, weight);
     }
@@ -703,7 +708,7 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
     check_not_nan(mean, "centroid mean");
     check_not_infinite(mean, "centroid mean");
     check_mean_in_range(mean, min, max);
-    const W weight = static_cast<W>(checked_compat_weight(weight_float));
+    const W weight = checked_compat_weight<W>(weight_float);
     c = centroid(mean, weight);
     add_weight_checked(total_weight, weight);
   }
@@ -756,7 +761,7 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
       check_not_nan(mean, "centroid mean");
       check_not_infinite(mean, "centroid mean");
       check_mean_in_range(mean, min, max);
-      const W w = static_cast<W>(checked_compat_weight(weight));
+      const W w = checked_compat_weight<W>(weight);
       c = centroid(mean, w);
       add_weight_checked(total_weight, w);
     }
@@ -799,7 +804,7 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
     check_not_nan(mean, "centroid mean");
     check_not_infinite(mean, "centroid mean");
     check_mean_in_range(mean, min, max);
-    const W w = static_cast<W>(checked_compat_weight(weight));
+    const W w = checked_compat_weight<W>(weight);
     c = centroid(mean, w);
     add_weight_checked(total_weight, w);
   }

@@ -764,10 +764,11 @@ TEST_CASE("get_quantile rejects a rank outside [0, 1]", "[tdigest]") {
 
 namespace {
 
-tdigest_double deserialize_image(const std::vector<uint8_t>& bytes, bool stream) {
-  if (!stream) return tdigest_double::deserialize(bytes.data(), bytes.size());
+template<typename TD = tdigest_double>
+TD deserialize_image(const std::vector<uint8_t>& bytes, bool stream) {
+  if (!stream) return TD::deserialize(bytes.data(), bytes.size());
   std::istringstream is(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()), std::ios::binary);
-  return tdigest_double::deserialize(is);
+  return TD::deserialize(is);
 }
 
 template<typename T>
@@ -841,6 +842,11 @@ TEST_CASE("deserialize reference implementation format checks k and weights", "[
     const double weight = GENERATE(0.5, -1.0, 1e20);
     CAPTURE(weight);
     REQUIRE_THROWS_AS(deserialize_image(reference_image(100, weight), stream), std::invalid_argument);
+  }
+  SECTION("float: a centroid weight must fit 32 bits") {
+    const auto td = deserialize_image<tdigest_float>(reference_image(100, 4294967295.0), stream);
+    REQUIRE(td.get_total_weight() == 3 * 4294967295ULL);
+    REQUIRE_THROWS_AS(deserialize_image<tdigest_float>(reference_image(100, 4294967296.0), stream), std::invalid_argument);
   }
 }
 
