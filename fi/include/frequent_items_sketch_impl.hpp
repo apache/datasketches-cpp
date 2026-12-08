@@ -20,6 +20,7 @@
 #ifndef FREQUENT_ITEMS_SKETCH_IMPL_HPP_
 #define FREQUENT_ITEMS_SKETCH_IMPL_HPP_
 
+#include <algorithm>
 #include <cstring>
 #include <limits>
 #include <sstream>
@@ -44,7 +45,8 @@ map(
   std::max(lg_max_map_size, frequent_items_sketch::LG_MIN_MAP_SIZE),
   equal,
   allocator
-)
+),
+stable_sort(true)
 {
   if (lg_start_map_size > lg_max_map_size) { throw std::invalid_argument("starting size must not be greater than maximum size"); }
 }
@@ -55,6 +57,7 @@ frequent_items_sketch<T, W, H, E, A>& frequent_items_sketch<T, W, H, E, A>::oper
   map = other.map;
   total_weight = other.total_weight;
   offset = other.offset;
+  stable_sort = other.stable_sort;
   return *this;
 }
 
@@ -178,9 +181,60 @@ auto frequent_items_sketch<T, W, H, E, A>::get_frequent_items(frequent_items_err
       items.push_back(row(&it.first, it.second, offset));
     }
   }
-  // sort by estimate in descending order
-  std::sort(items.begin(), items.end(), [](row a, row b){ return a.get_estimate() > b.get_estimate(); });
+  sort_rows(items);
   return items;
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
+void frequent_items_sketch<T, W, H, E, A>::set_stable_sort(bool stable) {
+  stable_sort = stable;
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
+bool frequent_items_sketch<T, W, H, E, A>::is_stable_sort() const {
+  return stable_sort;
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
+void frequent_items_sketch<T, W, H, E, A>::sort_rows(vector_row& rows) const {
+  if (!stable_sort) {
+    // sort by estimate in descending order
+    std::sort(rows.begin(), rows.end(), [](row a, row b){ return a.get_estimate() > b.get_estimate(); });
+    return;
+  }
+  // not std::stable_sort, which takes its buffer from operator new instead of the sketch's allocator
+  vector_row buffer(rows.get_allocator());
+  if (rows.size() > INSERTION_SORT_SIZE) buffer.assign(rows.begin(), rows.begin() + rows.size() / 2);
+  merge_sort(rows, buffer, 0, rows.size());
+}
+
+// Stable sort by estimate in descending order. The buffer holds at least (end - begin) / 2 rows.
+template<typename T, typename W, typename H, typename E, typename A>
+void frequent_items_sketch<T, W, H, E, A>::merge_sort(vector_row& rows, vector_row& buffer, size_t begin, size_t end) {
+  if (end - begin <= INSERTION_SORT_SIZE) {
+    for (size_t i = begin + 1; i < end; ++i) {
+      const row r = rows[i];
+      size_t j = i;
+      for (; j > begin && r.get_estimate() > rows[j - 1].get_estimate(); --j) rows[j] = rows[j - 1];
+      rows[j] = r;
+    }
+    return;
+  }
+  const size_t mid = begin + (end - begin) / 2;
+  merge_sort(rows, buffer, begin, mid);
+  merge_sort(rows, buffer, mid, end);
+  if (rows[mid - 1].get_estimate() >= rows[mid].get_estimate()) return; // already in order
+  std::copy(rows.begin() + begin, rows.begin() + mid, buffer.begin());
+  const size_t left_size = mid - begin;
+  size_t i = 0;
+  size_t j = mid;
+  size_t k = begin;
+  while (i < left_size && j < end) {
+    // on equal estimates the left row goes first
+    if (rows[j].get_estimate() > buffer[i].get_estimate()) rows[k++] = rows[j++];
+    else rows[k++] = buffer[i++];
+  }
+  while (i < left_size) rows[k++] = buffer[i++];
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
@@ -508,12 +562,11 @@ string<A> frequent_items_sketch<T, W, H, E, A>::to_string(bool print_items) cons
   os << "   max error        : " << get_maximum_error() << std::endl;
   os << "### End sketch summary" << std::endl;
   if (print_items) {
-    vector_row items;
+    vector_row items(map.get_allocator());
     for (auto it: map) {
       items.push_back(row(&it.first, it.second, offset));
     }
-    // sort by estimate in descending order
-    std::sort(items.begin(), items.end(), [](row a, row b){ return a.get_estimate() > b.get_estimate(); });
+    sort_rows(items);
     os << "### Items in descending order by estimate" << std::endl;
     os << "   item, estimate, lower bound, upper bound" << std::endl;
     for (auto it: items) {

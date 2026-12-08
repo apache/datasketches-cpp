@@ -20,6 +20,7 @@
 #include <catch2/catch.hpp>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -396,6 +397,34 @@ TEST_CASE("frequent items: an update that needs no allocation succeeds when ever
     sketch.update(key, 4); // the key is found, so the map copies nothing
     control.disarm();
     REQUIRE(bytes(sketch) == bytes(expected));
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("frequent items: a failed sort buffer allocation throws and leaves the sketch unchanged",
+    "[frequent_items_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  allocation_control control;
+  {
+    sketch_type sketch = make_sketch(8, 3, 0, 100, control);
+    const auto bytes_before = bytes(sketch);
+    // with the stable sort off, every allocation of the query grows the row vector
+    sketch.set_stable_sort(false);
+    control.arm(std::numeric_limits<long>::max());
+    REQUIRE(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0).size() == 100);
+    const long row_allocations = control.count;
+    control.disarm();
+    // the next allocation is the buffer of the stable sort
+    sketch.set_stable_sort(true);
+    control.arm(row_allocations);
+    REQUIRE_THROWS_AS(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0), std::bad_alloc);
+    control.arm(row_allocations);
+    REQUIRE_THROWS_AS(sketch.to_string(true), std::bad_alloc);
+    control.disarm();
+    REQUIRE(bytes(sketch) == bytes_before);
+    REQUIRE(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0).size() == 100);
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);

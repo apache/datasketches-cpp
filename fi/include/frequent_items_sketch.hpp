@@ -149,7 +149,7 @@ public:
 
   /**
    * Resets this sketch to the empty state, as if newly constructed.
-   * The maximum map size, equality operator and allocator are retained.
+   * The maximum map size, equality operator, allocator and stable sort setting are retained.
    * The internal hash map restarts at its minimum size.
    */
   void reset();
@@ -253,6 +253,8 @@ public:
    * There may be items omitted from the set with true frequencies greater than the
    * threshold (false negatives).</p>
    *
+   * <p>Rows are in descending order of estimate. See set_stable_sort() for rows with equal estimates.</p>
+   *
    * @param err_type determines whether no false positives or no false negatives are desired.
    * @return an array of frequent items
    */
@@ -279,11 +281,28 @@ public:
    * <p>If the threshold is lower than get_maximum_error(), then get_maximum_error() will be used instead.
    * For integer weights, it has no effect on NO_FALSE_NEGATIVES.</p>
    *
+   * <p>Rows are in descending order of estimate. See set_stable_sort() for rows with equal estimates.</p>
+   *
    * @param err_type determines whether no false positives or no false negatives are desired.
    * @param threshold to include items in the result list
    * @return an array of frequent items
    */
   vector_row get_frequent_items(frequent_items_error_type err_type, W threshold) const;
+
+  /**
+   * Sets how get_frequent_items() and to_string(true) order rows with equal estimates.
+   * If true (the default), these rows keep the order of the internal hash map, as in Java.
+   * The sort then uses a buffer of up to half of the rows from the allocator of this sketch.
+   * If false, the sort is std::sort, and the order of these rows is unspecified.
+   * This setting is not serialized.
+   * @param stable true to keep the order of rows with equal estimates
+   */
+  void set_stable_sort(bool stable);
+
+  /**
+   * @return true if rows with equal estimates keep the order of the internal hash map
+   */
+  bool is_stable_sort() const;
 
   /**
    * Computes size needed to serialize the current state of the sketch.
@@ -355,6 +374,7 @@ private:
   static const uint8_t PREAMBLE_LONGS_EMPTY = 1;
   static const uint8_t PREAMBLE_LONGS_NONEMPTY = 4;
   static constexpr double EPSILON_FACTOR = 3.5;
+  static const size_t INSERTION_SORT_SIZE = 32; // merge_sort() sorts runs up to this size by insertion
   // Emptiness of a serialized image is determined by preamble longs (1 for empty, 4 otherwise).
   // The flags byte is only cross-checked against it. Due to a mistake different bits were used
   // in C++ and Java to indicate an empty sketch, therefore both are set for compatibility with
@@ -363,6 +383,9 @@ private:
   W total_weight;
   W offset;
   reverse_purge_hash_map<T, W, H, E, A> map;
+  bool stable_sort;
+  void sort_rows(vector_row& rows) const;
+  static void merge_sort(vector_row& rows, vector_row& buffer, size_t begin, size_t end);
   static void check_preamble_longs(uint8_t preamble_longs, uint8_t flags_byte);
   static void check_total_weight(W total_weight);
   static uint8_t start_lg_size(uint8_t lg_cur_size, uint32_t num_items);
