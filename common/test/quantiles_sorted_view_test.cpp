@@ -23,6 +23,7 @@
 #include <utility>
 
 #include <iostream>
+#include <limits>
 
 #include "quantiles_sorted_view.hpp"
 
@@ -582,6 +583,20 @@ TEST_CASE("include only min", "sorted view") {
     ++it;
   }
   REQUIRE(it == view.end());
+}
+
+TEST_CASE("get_quantile rejects a rank outside [0, 1]", "sorted view") {
+  auto view = quantiles_sorted_view<float, std::less<float>, std::allocator<float>>(1, std::less<float>(), std::allocator<float>());
+  std::vector<float> l0 {10, 20};
+  view.add(l0.begin(), l0.end(), 1);
+  view.convert_to_cummulative();
+  for (bool inclusive: {true, false}) {
+    REQUIRE_THROWS_AS(view.get_quantile(-0.5, inclusive), std::invalid_argument);
+    REQUIRE_THROWS_AS(view.get_quantile(1.5, inclusive), std::invalid_argument);
+    REQUIRE_THROWS_AS(view.get_quantile(std::numeric_limits<double>::quiet_NaN(), inclusive), std::invalid_argument);
+    REQUIRE(view.get_quantile(0, inclusive) == 10);
+    REQUIRE(view.get_quantile(1, inclusive) == 20);
+  }
 }
 
 } /* namespace datasketches */

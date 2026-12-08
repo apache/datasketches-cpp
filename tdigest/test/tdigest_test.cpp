@@ -20,6 +20,7 @@
 #include <catch2/catch.hpp>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
@@ -748,6 +749,17 @@ TEST_CASE("quantile interpolation weights the nearer centroid more", "[tdigest]"
   // Target weight 80 sits between 10 and 20, closer to 10.
   // weighted_average(10, 70, 20, 30) == 13; the swapped weights would return 17.
   REQUIRE(td.get_quantile(80.0 / 300.0) == 13);
+}
+
+TEST_CASE("get_quantile rejects a rank outside [0, 1]", "[tdigest]") {
+  tdigest_double td(100);
+  td.update(1);
+  td.update(2);
+  REQUIRE_THROWS_AS(td.get_quantile(-0.5), std::invalid_argument);
+  REQUIRE_THROWS_AS(td.get_quantile(1.5), std::invalid_argument);
+  REQUIRE_THROWS_AS(td.get_quantile(std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+  REQUIRE(td.get_quantile(0) == 1);
+  REQUIRE(td.get_quantile(1) == 2);
 }
 
 } /* namespace datasketches */

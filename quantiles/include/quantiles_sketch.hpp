@@ -297,6 +297,8 @@ public:
    * <p>
    * If the sketch is empty this throws std::runtime_error.
    *
+   * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
+   *
    * @param rank the specified normalized rank in the hypothetical sorted stream.
    * @param inclusive if true the weight of the given item is included into the rank.
    * Otherwise the rank equals the sum of the weights of all items that are less than the given item

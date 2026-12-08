@@ -20,7 +20,9 @@
 #ifndef _COMMON_DEFS_HPP_
 #define _COMMON_DEFS_HPP_
 
+#include <cmath>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <memory>
 #include <iostream>
@@ -57,6 +59,13 @@ namespace random_utils {
 // utility function to hide unused compiler warning
 // usually has no additional cost
 template<typename T> void unused(T&&...) {}
+
+// A normalized rank must be from 0 to 1. NaN fails every comparison, so it needs its own test.
+static inline void check_normalized_rank(double rank) {
+  if (std::isnan(rank) || rank < 0.0 || rank > 1.0) {
+    throw std::invalid_argument("normalized rank must be from 0 to 1, but was " + std::to_string(rank));
+  }
+}
 
 // common helping functions
 // TODO: find a better place for them
