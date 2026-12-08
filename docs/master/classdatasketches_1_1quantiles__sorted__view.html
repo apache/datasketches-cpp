@@ -258,6 +258,7 @@ template&lt;typename T, typename Comparator, typename Allocator&gt; </div>
 
 <p>Returns an item from the sketch that is the best approximation to an item from the original stream with the given normalized rank. </p>
 <p>If the view is empty this throws std::runtime_error.</p>
+<p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">rank</td><td>of an item in the hypothetical sorted stream. </td></tr>

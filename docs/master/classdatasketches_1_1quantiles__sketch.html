@@ -741,6 +741,7 @@ template&lt;typename T, typename Comparator = std::less&lt;T&gt;, typename Alloc
 
 <p>Returns an approximation to the data item associated with the given rank of a hypothetical sorted version of the input stream so far. </p>
 <p>If the sketch is empty this throws std::runtime_error.</p>
+<p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">rank</td><td>the specified normalized rank in the hypothetical sorted stream. </td></tr>

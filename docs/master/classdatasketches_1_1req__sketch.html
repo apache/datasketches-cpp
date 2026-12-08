@@ -911,6 +911,7 @@ template&lt;typename T, typename Comparator = std::less&lt;T&gt;, typename Alloc
 <p>Returns an approximate quantile of the given normalized rank. </p>
 <p>The normalized rank must be in the range [0.0, 1.0] (both inclusive). </p>
 <p>If the sketch is empty this throws std::runtime_error.</p>
+<p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">rank</td><td>of an item in the hypothetical sorted stream. </td></tr>
