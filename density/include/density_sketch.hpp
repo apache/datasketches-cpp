@@ -104,7 +104,8 @@ public:
   uint32_t get_num_retained() const;
 
   /**
-   * Returns true if this sketch is in estimation mode.
+   * Returns true if this sketch is in estimation mode, that is, if it has discarded
+   * points in a compaction.
    * @return estimation mode flag
    */
   bool is_estimation_mode() const;

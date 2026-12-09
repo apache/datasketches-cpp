@@ -82,7 +82,9 @@ uint32_t density_sketch<T, K, A>::get_num_retained() const {
 
 template<typename T, typename K, typename A>
 bool density_sketch<T, K, A>::is_estimation_mode() const {
-  return levels_.size() > 1;
+  // Every compaction discards at least one point. The number of levels is no guide,
+  // because a compaction that promotes no points leaves no level above level 0.
+  return n_ > num_retained_;
 }
 
 template<typename T, typename K, typename A>

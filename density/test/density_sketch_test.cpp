@@ -275,6 +275,8 @@ TEST_CASE("density sketch: no trailing empty top levels on stream round trip", "
   random_utils::random_bit = saved_bits;
   REQUIRE(sketch.get_n() == 3);
   REQUIRE(sketch.get_num_retained() == 1);
+  // only level 0 is left, but points were discarded
+  REQUIRE(sketch.is_estimation_mode());
 
   const auto bytes = sketch.serialize();
   REQUIRE(bytes.size() == 24 + sizeof(uint32_t) + sketch.get_num_retained() * sizeof(double));
@@ -285,6 +287,7 @@ TEST_CASE("density sketch: no trailing empty top levels on stream round trip", "
     const auto copy = sketch_type::deserialize(ss, zero_kernel());
     REQUIRE(copy.get_n() == sketch.get_n());
     REQUIRE(copy.get_num_retained() == sketch.get_num_retained());
+    REQUIRE(copy.is_estimation_mode());
     REQUIRE(copy.serialize() == bytes);
   }
   REQUIRE(ss.peek() == std::char_traits<char>::eof());
