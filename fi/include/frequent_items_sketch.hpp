@@ -254,7 +254,7 @@ public:
    * threshold (false negatives).</p>
    *
    * <p>Rows are in descending order of estimate. Rows with equal estimates keep the order of the
-   * internal hash map, as in Java.</p>
+   * internal hash map, as Java does.</p>
    *
    * @param err_type determines whether no false positives or no false negatives are desired.
    * @return an array of frequent items
@@ -283,7 +283,7 @@ public:
    * For integer weights, it has no effect on NO_FALSE_NEGATIVES.</p>
    *
    * <p>Rows are in descending order of estimate. Rows with equal estimates keep the order of the
-   * internal hash map, as in Java.</p>
+   * internal hash map, as Java does.</p>
    *
    * @param err_type determines whether no false positives or no false negatives are desired.
    * @param threshold to include items in the result list

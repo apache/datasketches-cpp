@@ -187,11 +187,13 @@ template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::sort_rows(vector_row& rows) {
   // not std::stable_sort, which takes its buffer from operator new instead of the sketch's allocator
   vector_row buffer(rows.get_allocator());
+  // assign() only sizes the buffer, because row has no default constructor. The copied rows are scratch.
   if (rows.size() > INSERTION_SORT_SIZE) buffer.assign(rows.begin(), rows.begin() + rows.size() / 2);
   merge_sort(rows, buffer, 0, rows.size());
 }
 
-// Stable sort by estimate in descending order. The buffer holds at least (end - begin) / 2 rows.
+// Stable sort by estimate in descending order.
+// Above INSERTION_SORT_SIZE rows, the buffer must hold at least (end - begin) / 2 rows.
 template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::merge_sort(vector_row& rows, vector_row& buffer, size_t begin, size_t end) {
   if (end - begin <= INSERTION_SORT_SIZE) {

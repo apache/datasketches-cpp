@@ -20,7 +20,6 @@
 #include <catch2/catch.hpp>
 #include <cstring>
 #include <functional>
-#include <limits>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -40,11 +39,14 @@ namespace datasketches {
 namespace {
 
 // After arm(n), allocation number n (counting from 0) throws std::bad_alloc.
+// After arm_size(bytes), the first allocation of that many bytes throws.
 struct allocation_control {
   long count = 0;
   long fail_at = -1;
+  size_t fail_size = 0;
   void arm(long at) { count = 0; fail_at = at; }
-  void disarm() { fail_at = -1; }
+  void arm_size(size_t bytes) { fail_size = bytes; }
+  void disarm() { fail_at = -1; fail_size = 0; }
 };
 
 template<typename T>
@@ -56,6 +58,10 @@ struct failing_allocator: test_allocator<T> {
   failing_allocator(const failing_allocator<U>& other): test_allocator<T>(0), control(other.control) {}
   T* allocate(std::size_t n, const T* hint = nullptr) {
     if (control->fail_at >= 0 && control->count++ == control->fail_at) throw std::bad_alloc();
+    if (control->fail_size != 0 && n * sizeof(T) == control->fail_size) {
+      control->fail_size = 0;
+      throw std::bad_alloc();
+    }
     return test_allocator<T>::allocate(n, hint);
   }
 };
@@ -410,19 +416,11 @@ TEST_CASE("frequent items: a failed sort buffer allocation throws and leaves the
   {
     sketch_type sketch = make_sketch(8, 3, 0, 100, control);
     const auto bytes_before = bytes(sketch);
-    // a row vector that grows to the 100 rows of the query makes the same allocations
-    control.arm(std::numeric_limits<long>::max());
-    {
-      const failing_allocator<sketch_type::row> row_allocator(control);
-      sketch_type::vector_row rows(row_allocator);
-      for (int i = 0; i < 100; ++i) rows.push_back(sketch_type::row(nullptr, 0, 0));
-    }
-    const long row_allocations = control.count;
-    control.disarm();
-    // the next allocation is the buffer of the sort
-    control.arm(row_allocations);
+    // the sort buffer holds half of the 100 rows
+    const size_t buffer_bytes = 50 * sizeof(sketch_type::row);
+    control.arm_size(buffer_bytes);
     REQUIRE_THROWS_AS(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0), std::bad_alloc);
-    control.arm(row_allocations);
+    control.arm_size(buffer_bytes);
     REQUIRE_THROWS_AS(sketch.to_string(true), std::bad_alloc);
     control.disarm();
     REQUIRE(bytes(sketch) == bytes_before);
