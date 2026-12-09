@@ -782,6 +782,7 @@ template&lt;typename T, typename W = uint64_t, typename H = std::hash&lt;T&gt;, 
 <p>The method first examines all active items in the sketch (items that have a counter).</p>
 <p>If <em>error_type = NO_FALSE_NEGATIVES</em>, this will include an item in the result list if get_upper_bound(item) &gt; threshold. There will be no false negatives, i.e., no Type II error. There may be items in the set with true frequencies less than the threshold (false positives).</p>
 <p>If <em>error_type = NO_FALSE_POSITIVES</em>, this will include an item in the result list if get_lower_bound(item) &gt; threshold. There will be no false positives, i.e., no Type I error. There may be items omitted from the set with true frequencies greater than the threshold (false negatives).</p>
+<p>Rows are in descending order of estimate. Rows with equal estimates keep the order of the internal hash map, as Java does.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">err_type</td><td>determines whether no false positives or no false negatives are desired. </td></tr>
@@ -818,6 +819,7 @@ template&lt;typename T, typename W = uint64_t, typename H = std::hash&lt;T&gt;, 
 <p>If <em>error_type = NO_FALSE_NEGATIVES</em>, this will include an item in the result list if get_upper_bound(item) &gt; threshold. There will be no false negatives, i.e., no Type II error. There may be items in the set with true frequencies less than the threshold (false positives).</p>
 <p>If <em>error_type = NO_FALSE_POSITIVES</em>, this will include an item in the result list if get_lower_bound(item) &gt; threshold. There will be no false positives, i.e., no Type I error. There may be items omitted from the set with true frequencies greater than the threshold (false negatives).</p>
 <p>If the threshold is lower than <a class="el" href="#aa6a8295801139cde1c0136867cf1f188">get_maximum_error()</a>, then <a class="el" href="#aa6a8295801139cde1c0136867cf1f188">get_maximum_error()</a> will be used instead. For integer weights, it has no effect on NO_FALSE_NEGATIVES.</p>
+<p>Rows are in descending order of estimate. Rows with equal estimates keep the order of the internal hash map, as Java does.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">err_type</td><td>determines whether no false positives or no false negatives are desired. </td></tr>
