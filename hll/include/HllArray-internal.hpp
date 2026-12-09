@@ -111,7 +111,7 @@ HllArray<A>* HllArray<A>::newHll(const void* bytes, size_t len, const A& allocat
   const bool oooFlag = ((data[hll_constants::FLAGS_BYTE] & hll_constants::OUT_OF_ORDER_FLAG_MASK) ? true : false);
   const bool comapctFlag = ((data[hll_constants::FLAGS_BYTE] & hll_constants::COMPACT_FLAG_MASK) ? true : false);
 
-  const uint8_t lgK = data[hll_constants::LG_K_BYTE];
+  const uint8_t lgK = HllUtil<A>::checkLgK(data[hll_constants::LG_K_BYTE]);
   const uint8_t curMin = data[hll_constants::HLL_CUR_MIN_BYTE];
 
   const uint32_t arrayBytes = hllArrBytes(tgtHllType, lgK);
@@ -142,6 +142,8 @@ HllArray<A>* HllArray<A>::newHll(const void* bytes, size_t len, const A& allocat
   }
 
   HllArray<A>* sketch = HllSketchImplFactory<A>::newHll(lgK, tgtHllType, allocator);
+  typedef std::unique_ptr<HllArray<A>, std::function<void(HllSketchImpl<A>*)>> hll_array_ptr;
+  hll_array_ptr sketch_ptr(sketch, sketch->get_deleter());
   sketch->putCurMin(curMin);
   sketch->putOutOfOrderFlag(oooFlag);
   if (!oooFlag) { sketch->putHipAccum(hip); }
@@ -151,12 +153,15 @@ HllArray<A>* HllArray<A>::newHll(const void* bytes, size_t len, const A& allocat
 
   std::memcpy(sketch->hllByteArr_.data(), data + hll_constants::HLL_BYTE_ARR_START, arrayBytes);
 
+  if (tgtHllType == HLL_4) {
+    checkHll4Aux(*static_cast<const Hll4Array<A>*>(sketch), lgK, curMin, auxHashMap, auxCount);
+  }
   if (auxHashMap != nullptr) {
-    ((Hll4Array<A>*)sketch)->putAuxHashMap(auxHashMap);
+    static_cast<Hll4Array<A>*>(sketch)->putAuxHashMap(auxHashMap);
   }
 
   aux_ptr.release();
-  return sketch;
+  return sketch_ptr.release();
 }
 
 template<typename A>
@@ -183,7 +188,7 @@ HllArray<A>* HllArray<A>::newHll(std::istream& is, const A& allocator) {
   const bool oooFlag = ((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::OUT_OF_ORDER_FLAG_MASK) ? true : false);
   const bool comapctFlag = ((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::COMPACT_FLAG_MASK) ? true : false);
 
-  const uint8_t lgK = listHeader[hll_constants::LG_K_BYTE];
+  const uint8_t lgK = HllUtil<A>::checkLgK(listHeader[hll_constants::LG_K_BYTE]);
   const uint8_t curMin = listHeader[hll_constants::HLL_CUR_MIN_BYTE];
 
   HllArray* sketch = HllSketchImplFactory<A>::newHll(lgK, tgtHllType, allocator);
@@ -207,13 +212,23 @@ HllArray<A>* HllArray<A>::newHll(std::istream& is, const A& allocator) {
   read(is, sketch->hllByteArr_.data(), sketch->getHllByteArrBytes());
   if (tgtHllType == HLL_8) { checkHll8Registers(sketch->hllByteArr_.data(), sketch->getHllByteArrBytes()); }
 
+  AuxHashMap<A>* auxHashMap = nullptr;
+  typedef std::unique_ptr<AuxHashMap<A>, std::function<void(AuxHashMap<A>*)>> aux_hash_map_ptr;
+  aux_hash_map_ptr aux_ptr;
   if (auxCount > 0) { // TgtHllType == HLL_4, see checkAuxCount()
     uint8_t auxLgIntArrSize = listHeader[4];
-    AuxHashMap<A>* auxHashMap = AuxHashMap<A>::deserialize(is, lgK, auxCount, auxLgIntArrSize, comapctFlag, allocator);
-    ((Hll4Array<A>*)sketch)->putAuxHashMap(auxHashMap);
+    auxHashMap = AuxHashMap<A>::deserialize(is, lgK, auxCount, auxLgIntArrSize, comapctFlag, allocator);
+    aux_ptr = aux_hash_map_ptr(auxHashMap, auxHashMap->make_deleter());
   }
 
-  if (!is.good()) { throw std::runtime_error("error reading from std::istream"); } 
+  if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
+
+  if (tgtHllType == HLL_4) {
+    checkHll4Aux(*static_cast<const Hll4Array<A>*>(sketch), lgK, curMin, auxHashMap, auxCount);
+  }
+  if (auxHashMap != nullptr) {
+    static_cast<Hll4Array<A>*>(sketch)->putAuxHashMap(aux_ptr.release());
+  }
 
   return sketch_ptr.release();
 }
@@ -223,6 +238,28 @@ void HllArray<A>::checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType) {
   // only HLL_4 has an aux map
   if (auxCount > 0 && tgtHllType != HLL_4) {
     throw std::invalid_argument("Possible corruption: aux entries in a non-HLL_4 image");
+  }
+}
+
+template<typename A>
+void HllArray<A>::checkHll4Aux(const Hll4Array<A>& sketch, uint8_t lgK, uint8_t curMin,
+    const AuxHashMap<A>* auxHashMap, uint32_t auxCount) {
+  // A slot whose value is too large for 4 bits holds AUX_TOKEN, and the aux map holds
+  // its value, which is at least curMin + AUX_TOKEN. The image carries both, so they
+  // must agree: every token has an entry, and there are no other entries.
+  const uint32_t configK = 1u << lgK;
+  uint32_t numTokens = 0;
+  for (uint32_t slot = 0; slot < configK; ++slot) {
+    if (sketch.getSlot(slot) != hll_constants::AUX_TOKEN) continue;
+    ++numTokens;
+    // mustFindValueFor() throws std::invalid_argument if the slot has no entry
+    if (auxHashMap == nullptr ||
+        auxHashMap->mustFindValueFor(slot) < static_cast<int>(curMin) + hll_constants::AUX_TOKEN) {
+      throw std::invalid_argument("Possible corruption: HLL_4 aux entries do not match the registers");
+    }
+  }
+  if (numTokens != auxCount) {
+    throw std::invalid_argument("Possible corruption: HLL_4 aux entries do not match the registers");
   }
 }
 

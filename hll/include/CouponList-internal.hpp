@@ -68,6 +68,18 @@ CouponList<A>* CouponList<A>::copyAs(target_hll_type tgtHllType) const {
 }
 
 template<typename A>
+void CouponList<A>::checkListCoupons(const uint32_t* coupons, uint32_t couponCount) {
+  for (uint32_t i = 0; i < couponCount; ++i) {
+    if (HllUtil<A>::getValue(coupons[i]) == 0) {
+      throw std::invalid_argument("CouponList contains a coupon with no value");
+    }
+    for (uint32_t j = 0; j < i; ++j) {
+      if (coupons[j] == coupons[i]) throw std::invalid_argument("CouponList contains a duplicate coupon");
+    }
+  }
+}
+
+template<typename A>
 CouponList<A>* CouponList<A>::newList(const void* bytes, size_t len, const A& allocator) {
   if (len < hll_constants::LIST_INT_ARR_START) {
     throw std::out_of_range("Input data length insufficient to hold CouponHashSet");
@@ -91,7 +103,7 @@ CouponList<A>* CouponList<A>::newList(const void* bytes, size_t len, const A& al
 
   target_hll_type tgtHllType = HllSketchImpl<A>::extractTgtHllType(data[hll_constants::MODE_BYTE]);
 
-  const uint8_t lgK = data[hll_constants::LG_K_BYTE];
+  const uint8_t lgK = HllUtil<A>::checkLgK(data[hll_constants::LG_K_BYTE]);
   const bool compact = ((data[hll_constants::FLAGS_BYTE] & hll_constants::COMPACT_FLAG_MASK) ? true : false);
   const bool oooFlag = ((data[hll_constants::FLAGS_BYTE] & hll_constants::OUT_OF_ORDER_FLAG_MASK) ? true : false);
   const bool emptyFlag = ((data[hll_constants::FLAGS_BYTE] & hll_constants::EMPTY_FLAG_MASK) ? true : false);
@@ -104,6 +116,9 @@ CouponList<A>* CouponList<A>::newList(const void* bytes, size_t len, const A& al
                                 + std::to_string(couponCount)
                                 + ", capacity: " + std::to_string(listCapacity));
   }
+  if (emptyFlag && couponCount != 0) {
+    throw std::invalid_argument("CouponList marked empty has a non-zero count: " + std::to_string(couponCount));
+  }
   const uint32_t couponsInArray = (compact ? couponCount : (1 << HllUtil<A>::computeLgArrInts(LIST, couponCount, lgK)));
   const size_t expectedLength = hll_constants::LIST_INT_ARR_START + (couponsInArray * sizeof(uint32_t));
   if (len < expectedLength) {
@@ -112,15 +127,18 @@ CouponList<A>* CouponList<A>::newList(const void* bytes, size_t len, const A& al
   }
 
   auto sketch = HllUtil<A>::template newObject<CouponList<A>>(allocator, lgK, tgtHllType, mode, allocator);
+  using coupon_list_ptr = std::unique_ptr<CouponList<A>, std::function<void(HllSketchImpl<A>*)>>;
+  coupon_list_ptr ptr(sketch, sketch->get_deleter());
   sketch->couponCount_ = couponCount;
   sketch->putOutOfOrderFlag(oooFlag); // should always be false for LIST
 
   if (!emptyFlag) {
     // only need to read valid coupons, unlike in stream case
     std::memcpy(sketch->coupons_.data(), data + hll_constants::LIST_INT_ARR_START, couponCount * sizeof(uint32_t));
+    checkListCoupons(sketch->coupons_.data(), couponCount);
   }
-  
-  return sketch;
+
+  return ptr.release();
 }
 
 template<typename A>
@@ -145,7 +163,7 @@ CouponList<A>* CouponList<A>::newList(std::istream& is, const A& allocator) {
 
   const target_hll_type tgtHllType = HllSketchImpl<A>::extractTgtHllType(listHeader[hll_constants::MODE_BYTE]);
 
-  const uint8_t lgK = listHeader[hll_constants::LG_K_BYTE];
+  const uint8_t lgK = HllUtil<A>::checkLgK(listHeader[hll_constants::LG_K_BYTE]);
   const bool compact = ((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::COMPACT_FLAG_MASK) ? true : false);
   const bool oooFlag = ((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::OUT_OF_ORDER_FLAG_MASK) ? true : false);
   const bool emptyFlag = ((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::EMPTY_FLAG_MASK) ? true : false);
@@ -157,6 +175,9 @@ CouponList<A>* CouponList<A>::newList(std::istream& is, const A& allocator) {
     throw std::invalid_argument("Attempt to deserialize invalid CouponList with couponCount >= capacity. Found couponCount: "
                                 + std::to_string(couponCount)
                                 + ", capacity: " + std::to_string(listCapacity));
+  }
+  if (emptyFlag && couponCount != 0) {
+    throw std::invalid_argument("CouponList marked empty has a non-zero count: " + std::to_string(couponCount));
   }
 
   auto sketch = HllUtil<A>::template newObject<CouponList<A>>(allocator, lgK, tgtHllType, mode, allocator);
@@ -173,7 +194,8 @@ CouponList<A>* CouponList<A>::newList(std::istream& is, const A& allocator) {
     read(is, sketch->coupons_.data(), numToRead * sizeof(uint32_t));
   }
 
-  if (!is.good()) { throw std::runtime_error("error reading from std::istream"); } 
+  if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
+  if (!emptyFlag) checkListCoupons(sketch->coupons_.data(), couponCount);
 
   return ptr.release();
 }

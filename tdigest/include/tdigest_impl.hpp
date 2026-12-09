@@ -52,6 +52,83 @@ inline void check_non_zero(T value, const char* name) {
   }
 }
 
+// Images in the reference implementation's formats store k and the centroid
+// weights as floating point. Converting an out-of-range value (NaN, a
+// negative, a huge one) to an integer is not valid, so check first.
+inline uint16_t checked_compat_k(double k) {
+  if (!(k >= 10 && k <= 32767)) {
+    throw std::invalid_argument("Possible corruption: k must be in [10, 32767]");
+  }
+  return static_cast<uint16_t>(k);
+}
+
+// The centroid weights of an image must sum without wrapping the 64-bit
+// total: a wrapped total later yields NaN means when the sketch compresses.
+inline void add_weight_checked(uint64_t& total, uint64_t weight) {
+  if (weight > std::numeric_limits<uint64_t>::max() - total) {
+    throw std::invalid_argument("Possible corruption: total weight exceeds 64 bits");
+  }
+  total += weight;
+}
+
+// A t-digest's min and max bound every centroid mean and buffered value. An
+// image that breaks that (min > max, a mean far outside) can produce infinite
+// and then NaN means when the sketch compresses, and its serialization is then
+// refused on reading.
+template<typename T>
+inline void check_in_range(T value, T min, T max, const char* name) {
+  if (value < min || value > max) {
+    throw std::invalid_argument(std::string("Possible corruption: ") + name + " outside [min, max]");
+  }
+}
+
+// A centroid mean is a weighted average of values in [min, max], so rounding
+// may put it a few ulps outside; allow a margin that scales with the values,
+// which still rejects means orders of magnitude away.
+template<typename T>
+inline void check_mean_in_range(double mean, T min, T max) {
+  const double lo = static_cast<double>(min), hi = static_cast<double>(max);
+  const double margin = (std::fabs(lo) + std::fabs(hi) + (hi - lo)) * 1e-6;
+  if (mean < lo - margin || mean > hi + margin) {
+    throw std::invalid_argument("Possible corruption: centroid mean outside [min, max]");
+  }
+}
+
+template<typename T>
+inline void check_min_max(T min, T max) {
+  if (min > max) {
+    throw std::invalid_argument("Possible corruption: min > max");
+  }
+}
+
+// The weight type is uint64_t for double and uint32_t for float, so the upper
+// limit is 2^digits of that type.
+template<typename W>
+inline W checked_compat_weight(double weight) {
+  const double limit = std::ldexp(1.0, std::numeric_limits<W>::digits);
+  if (!(weight >= 1 && weight < limit)) {
+    throw std::invalid_argument("Possible corruption: centroid weight must be at least 1 and fit "
+      + std::to_string(std::numeric_limits<W>::digits) + " bits");
+  }
+  return static_cast<W>(weight);
+}
+
+// (a - b) / (c - d) for values whose differences may not be finite near the
+// limits of the type; halving both differences keeps them finite.
+inline double ratio_of_differences(double a, double b, double c, double d) {
+  const double num = a - b;
+  const double den = c - d;
+  if (std::isfinite(num) && std::isfinite(den)) return num / den;
+  return (a / 2 - b / 2) / (c / 2 - d / 2);
+}
+
+// a + t * (b - a) for t in [0, 1], finite for any finite a and b
+inline double interpolate(double a, double b, double t) {
+  const double diff = b - a;
+  if (std::isfinite(diff)) return a + t * diff;
+  return a * (1 - t) + b * t;  // a and b have opposite signs here
+}
+
 template<typename T, typename A>
 tdigest<T, A>::tdigest(uint16_t k, const A& allocator):
 tdigest(false, k, std::numeric_limits<T>::infinity(), -std::numeric_limits<T>::infinity(), vector_centroid(allocator), 0, vector_t(allocator))
@@ -139,7 +216,7 @@ double tdigest<T, A>::get_rank(T value) const {
   if (value < first_mean) {
     if (first_mean - min_ > 0) {
       if (value == min_) return 0.5 / centroids_weight_;
-      return (1.0 + (value - min_) / (first_mean - min_) * (centroids_.front().get_weight() / 2.0 - 1.0)) / centroids_weight_;
+      return (1.0 + ratio_of_differences(value, min_, first_mean, min_) * (centroids_.front().get_weight() / 2.0 - 1.0)) / centroids_weight_;
     }
     return 0; // should never happen
   }
@@ -149,7 +226,7 @@ double tdigest<T, A>::get_rank(T value) const {
   if (value > last_mean) {
     if (max_ - last_mean > 0) {
       if (value == max_) return 1.0 - 0.5 / centroids_weight_;
-      return 1.0 - ((1.0 + (max_ - value) / (max_ - last_mean) * (centroids_.back().get_weight() / 2.0 - 1.0)) / centroids_weight_);
+      return 1.0 - ((1.0 + ratio_of_differences(max_, value, max_, last_mean) * (centroids_.back().get_weight() / 2.0 - 1.0)) / centroids_weight_);
     }
     return 1; // should never happen
   }
@@ -175,7 +252,14 @@ double tdigest<T, A>::get_rank(T value) const {
   weight_delta -= lower->get_weight() / 2.0;
   weight_delta += upper->get_weight() / 2.0;
   if (upper->get_mean() - lower->get_mean() > 0) {
-    return (weight_below + weight_delta * (value - lower->get_mean()) / (upper->get_mean() - lower->get_mean())) / centroids_weight_;
+    const double lower_mean = lower->get_mean();
+    const double upper_mean = upper->get_mean();
+    const double scaled = weight_delta * (value - lower_mean);
+    const double span = upper_mean - lower_mean;
+    const double delta = std::isfinite(scaled) && std::isfinite(span)
+        ? scaled / span
+        : weight_delta * ratio_of_differences(value, lower_mean, upper_mean, lower_mean);
+    return (weight_below + delta) / centroids_weight_;
   }
   return (weight_below + weight_delta / 2.0) / centroids_weight_;
 }
@@ -193,14 +277,14 @@ T tdigest<T, A>::get_quantile(double rank) const {
   if (weight > centroids_weight_ - 1.0) return max_;
   const double first_weight = centroids_.front().get_weight();
   if (first_weight > 1 && weight < first_weight / 2.0) {
-    return min_ + (weight - 1.0) / (first_weight / 2.0 - 1.0) * (centroids_.front().get_mean() - min_);
+    return static_cast<T>(interpolate(min_, centroids_.front().get_mean(), (weight - 1.0) / (first_weight / 2.0 - 1.0)));
   }
   const double last_weight = centroids_.back().get_weight();
   if (last_weight > 1 && centroids_weight_ - weight <= last_weight / 2.0) {
     // A last centroid of weight 2 makes the denominator zero. The only rank that
     // reaches this branch is the one that returns the stored maximum.
     if (last_weight == 2) return max_;
-    return max_ - (centroids_weight_ - weight - 1.0) / (last_weight / 2.0 - 1.0) * (max_ - centroids_.back().get_mean());
+    return static_cast<T>(interpolate(max_, centroids_.back().get_mean(), (centroids_weight_ - weight - 1.0) / (last_weight / 2.0 - 1.0)));
   }
 
   // interpolate between extremes
@@ -332,7 +416,12 @@ void tdigest<T, A>::merge(vector_centroid& buffer, W weight) {
 
 template<typename T, typename A>
 double tdigest<T, A>::weighted_average(double x1, double w1, double x2, double w2) {
-  return (x1 * w1 + x2 * w2) / (w1 + w2);
+  // (x1 * w1 + x2 * w2) / (w1 + w2) is not finite when an x is near the largest
+  // double and its weight exceeds 1; take the fractions of the weights first.
+  const double total = w1 + w2;
+  const double avg = x1 * (w1 / total) + x2 * (w2 / total);
+  if (std::isfinite(avg)) return avg;
+  return x1 + (x2 - x1) * (w2 / total);  // same signs: the difference is finite
 }
 
 template<typename T, typename A>
@@ -450,6 +539,7 @@ tdigest<T, A> tdigest<T, A>::deserialize(std::istream& is, const A& allocator) {
   check_not_infinite(min, "min");
   check_not_nan(max, "max");
   check_not_infinite(max, "max");
+  check_min_max(min, max);
   vector_centroid centroids(num_centroids, centroid(0, 0), allocator);
   if (num_centroids > 0) read(is, centroids.data(), num_centroids * sizeof(centroid));
   vector_t buffer(num_buffered, 0, allocator);
@@ -458,13 +548,20 @@ tdigest<T, A> tdigest<T, A>::deserialize(std::istream& is, const A& allocator) {
   for (const auto& c: centroids) {
     check_not_nan(c.get_mean(), "centroid mean");
     check_not_infinite(c.get_mean(), "centroid mean");
+    check_mean_in_range(c.get_mean(), min, max);
     check_non_zero(c.get_weight(), "centroid weight");
 
-    weight += c.get_weight();
+    add_weight_checked(weight, c.get_weight());
   }
   for (const auto& value: buffer) {
     check_not_nan(value, "buffered_value");
     check_not_infinite(value, "buffered_value");
+    check_in_range(value, min, max, "buffered value");
+  }
+  // Each buffered value adds a weight of 1 to the total, which must not wrap.
+  {
+    uint64_t total = weight;
+    add_weight_checked(total, buffer.size());
   }
   return tdigest(reverse_merge, k, min, max, std::move(centroids), weight, std::move(buffer));
 }
@@ -523,6 +620,7 @@ tdigest<T, A> tdigest<T, A>::deserialize(const void* bytes, size_t size, const A
   check_not_infinite(min, "min");
   check_not_nan(max, "max");
   check_not_infinite(max, "max");
+  check_min_max(min, max);
   vector_centroid centroids(num_centroids, centroid(0, 0), allocator);
   if (num_centroids > 0) ptr += copy_from_mem(ptr, centroids.data(), num_centroids * sizeof(centroid));
   vector_t buffer(num_buffered, 0, allocator);
@@ -531,13 +629,20 @@ tdigest<T, A> tdigest<T, A>::deserialize(const void* bytes, size_t size, const A
   for (const auto& c: centroids) {
     check_not_nan(c.get_mean(), "centroid mean");
     check_not_infinite(c.get_mean(), "centroid mean");
+    check_mean_in_range(c.get_mean(), min, max);
     check_non_zero(c.get_weight(), "centroid weight");
 
-    weight += c.get_weight();
+    add_weight_checked(weight, c.get_weight());
   }
   for (const auto& value: buffer) {
     check_not_nan(value, "buffered_value");
     check_not_infinite(value, "buffered_value");
+    check_in_range(value, min, max, "buffered value");
+  }
+  // Each buffered value adds a weight of 1 to the total, which must not wrap.
+  {
+    uint64_t total = weight;
+    add_weight_checked(total, buffer.size());
   }
   return tdigest(reverse_merge, k, min, max, std::move(centroids), weight, std::move(buffer));
 }
@@ -559,7 +664,8 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
     check_not_infinite(min, "min");
     check_not_nan(max, "max");
     check_not_infinite(max, "max");
-    const auto k = static_cast<uint16_t>(read_big_endian<double>(is));
+    check_min_max(min, max);
+    const auto k = checked_compat_k(read_big_endian<double>(is));
     const auto num_centroids = read_big_endian<uint32_t>(is);
     vector_centroid centroids(num_centroids, centroid(0, 0), allocator);
     uint64_t total_weight = 0;
@@ -572,9 +678,10 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
       const auto mean = read_big_endian<double>(is);
       check_not_nan(mean, "centroid mean");
       check_not_infinite(mean, "centroid mean");
-      const W weight = static_cast<W>(weight_double);
+      check_mean_in_range(mean, min, max);
+      const W weight = checked_compat_weight<W>(weight_double);
       c = centroid(mean, weight);
-      total_weight += weight;
+      add_weight_checked(total_weight, weight);
     }
     return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
   }
@@ -585,7 +692,8 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
   check_not_infinite(min, "min");
   check_not_nan(max, "max");
   check_not_infinite(max, "max");
-  const auto k = static_cast<uint16_t>(read_big_endian<float>(is));
+  check_min_max(min, max);
+  const auto k = checked_compat_k(read_big_endian<float>(is));
   // reference implementation stores capacities of the array of centroids and the buffer as shorts
   // they can be derived from k in the constructor
   read<uint32_t>(is); // unused
@@ -599,9 +707,10 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
     const auto mean = read_big_endian<float>(is);
     check_not_nan(mean, "centroid mean");
     check_not_infinite(mean, "centroid mean");
-    const W weight = static_cast<W>(weight_float);
+    check_mean_in_range(mean, min, max);
+    const W weight = checked_compat_weight<W>(weight_float);
     c = centroid(mean, weight);
-    total_weight += weight;
+    add_weight_checked(total_weight, weight);
   }
   return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
 }
@@ -630,9 +739,10 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
     check_not_infinite(min, "min");
     check_not_nan(max, "max");
     check_not_infinite(max, "max");
+    check_min_max(min, max);
     double k_double;
     ptr += copy_from_mem(ptr, k_double);
-    const uint16_t k = static_cast<uint16_t>(byteswap(k_double));
+    const uint16_t k = checked_compat_k(byteswap(k_double));
     uint32_t num_centroids;
     ptr += copy_from_mem(ptr, num_centroids);
     num_centroids = byteswap(num_centroids);
@@ -650,8 +760,10 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
       check_not_infinite(weight, "centroid weight");
       check_not_nan(mean, "centroid mean");
       check_not_infinite(mean, "centroid mean");
-      c = centroid(mean, static_cast<W>(weight));
-      total_weight += static_cast<uint64_t>(weight);
+      check_mean_in_range(mean, min, max);
+      const W w = checked_compat_weight<W>(weight);
+      c = centroid(mean, w);
+      add_weight_checked(total_weight, w);
     }
     return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
   }
@@ -667,9 +779,10 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
   check_not_infinite(min, "min");
   check_not_nan(max, "max");
   check_not_infinite(max, "max");
+  check_min_max(min, max);
   float k_float;
   ptr += copy_from_mem(ptr, k_float);
-  const uint16_t k = static_cast<uint16_t>(byteswap(k_float));
+  const uint16_t k = checked_compat_k(byteswap(k_float));
   // reference implementation stores capacities of the array of centroids and the buffer as shorts
   // they can be derived from k in the constructor
   ptr += sizeof(uint32_t); // unused
@@ -690,8 +803,10 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
     check_not_infinite(weight, "centroid weight");
     check_not_nan(mean, "centroid mean");
     check_not_infinite(mean, "centroid mean");
-    c = centroid(mean, static_cast<W>(weight));
-    total_weight += static_cast<uint64_t>(weight);
+    check_mean_in_range(mean, min, max);
+    const W w = checked_compat_weight<W>(weight);
+    c = centroid(mean, w);
+    add_weight_checked(total_weight, w);
   }
   return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
 }
@@ -712,7 +827,9 @@ centroids_(std::move(centroids)),
 centroids_weight_(weight),
 buffer_(std::move(buffer))
 {
-  if (k < 10) throw std::invalid_argument("k must be at least 10");
+  if (k < MIN_K || k > MAX_K) {
+    throw std::invalid_argument("k must be from " + std::to_string(MIN_K) + " to " + std::to_string(MAX_K) + ": " + std::to_string(k));
+  }
   const size_t fudge = k < 30 ? 30 : 10;
   centroids_capacity_ = 2 * k_ + fudge;
   // centroids_ and buffer_ grow as they fill (see update() and reserve_centroids()) instead of being reserved

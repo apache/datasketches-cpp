@@ -18,6 +18,7 @@
  */
 
 #include <catch2/catch.hpp>
+#include <cstring>
 #include <string>
 #include <sstream>
 #include <fstream>
@@ -578,6 +579,63 @@ TEST_CASE("frequent items sketch: serialize with a header", "[frequent_items_ske
     REQUIRE(copy.get_total_weight() == sketch.get_total_weight());
     REQUIRE_THROWS_AS(sketch.serialize(header_size, undersized_string_serde()), std::out_of_range);
   }
+}
+
+TEST_CASE("frequent items: deserialize validates map sizes and weights", "[frequent_items_sketch]") {
+  using sketch_type = frequent_items_sketch<uint64_t>;
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  sketch_type sketch(8);
+  for (uint64_t i = 1; i <= 7; ++i) sketch.update(i, i);
+  auto bytes = sketch.serialize();
+  const size_t lg_max_size_offset = 3;
+  const size_t lg_cur_size_offset = 4;
+  const size_t total_weight_offset = 16;
+  const size_t first_weight_offset = 32;
+  auto deserialize = [&bytes, stream]() {
+    if (!stream) return sketch_type::deserialize(bytes.data(), bytes.size());
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return sketch_type::deserialize(s);
+  };
+  auto set_weight = [&bytes](size_t offset, uint64_t weight) {
+    std::memcpy(bytes.data() + offset, &weight, sizeof(weight));
+  };
+
+  SECTION("accepts a valid image") {
+    REQUIRE(deserialize().get_total_weight() == 28);
+  }
+  SECTION("rejects a maximum map size beyond 2^30") {
+    bytes[lg_max_size_offset] = 31;
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+  SECTION("rejects more items than the current map can hold") {
+    bytes[lg_cur_size_offset] = 3; // holds at most 6 items
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+  SECTION("rejects an item with zero weight") {
+    set_weight(first_weight_offset, 0);
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+  SECTION("rejects item weights that exceed the total weight") {
+    set_weight(total_weight_offset, 27);
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+}
+
+TEST_CASE("frequent items: bytes and stream deserialization agree after a purge", "[frequent_items_sketch]") {
+  // the map is rebuilt at the size the items need, as in the Java implementation
+  frequent_items_sketch<uint64_t> sketch(6);
+  for (uint64_t i = 0; i < 200; ++i) sketch.update(i);
+  for (int i = 0; i < 50; ++i) sketch.update(7, 100);
+  const auto bytes = sketch.serialize();
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s);
+  const auto from_bytes = frequent_items_sketch<uint64_t>::deserialize(bytes.data(), bytes.size());
+  const auto from_stream = frequent_items_sketch<uint64_t>::deserialize(s);
+  REQUIRE(from_bytes.serialize() == from_stream.serialize());
+  REQUIRE(from_bytes.get_estimate(7) == sketch.get_estimate(7));
+  REQUIRE(from_bytes.get_maximum_error() == sketch.get_maximum_error());
 }
 
 } /* namespace datasketches */

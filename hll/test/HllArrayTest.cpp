@@ -18,6 +18,7 @@
  */
 
 #include "hll.hpp"
+#include "HllUtil.hpp"
 
 #include <cstring>
 #include <exception>
@@ -231,6 +232,90 @@ TEST_CASE("hll array: aux count is checked against the target type", "[hll_array
     ss.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     REQUIRE_THROWS_AS(hll_sketch::deserialize(ss), std::invalid_argument);
   }
+}
+
+// finds an item that lands in the given slot of a sketch with lg_k = 4
+// with a register value in [minimum, maximum]
+static uint64_t item_for_slot(uint32_t slot, uint8_t minimum, uint8_t maximum) {
+  for (uint64_t item = 0;; ++item) {
+    HashState hash;
+    HllUtil<>::hash(&item, sizeof(item), DEFAULT_SEED, hash);
+    const uint32_t coupon = HllUtil<>::coupon(hash);
+    if ((HllUtil<>::getLow26(coupon) & 15) == slot && HllUtil<>::getValue(coupon) >= minimum
+        && HllUtil<>::getValue(coupon) <= maximum) return item;
+  }
+}
+
+static hll_sketch deserialize_image(const hll_sketch::vector_bytes& image, bool stream) {
+  if (!stream) return hll_sketch::deserialize(image.data(), image.size());
+  std::stringstream ss;
+  ss.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+  return hll_sketch::deserialize(ss);
+}
+
+static void set_hll4_slot(hll_sketch::vector_bytes& image, uint32_t slot, uint8_t value) {
+  auto& byte = image[hll_constants::HLL_BYTE_ARR_START + slot / 2];
+  byte = static_cast<uint8_t>((slot & 1) ? (byte & 15) | (value << 4) : (byte & 240) | value);
+}
+
+TEST_CASE("hll array: HLL_4 aux entries are checked against the registers", "[hll_array]") {
+  const bool compact = GENERATE(false, true);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(compact, stream);
+  // every slot gets a small value, and slot 0 a value that needs an aux entry
+  hll_sketch sketch(4, HLL_4);
+  sketch.update(item_for_slot(0, 18, 63));
+  for (uint32_t slot = 1; slot < 16; ++slot) sketch.update(item_for_slot(slot, 1, 1));
+  auto image = compact ? sketch.serialize_compact() : sketch.serialize_updatable();
+  uint32_t aux_count;
+  std::memcpy(&aux_count, image.data() + hll_constants::AUX_COUNT_INT, sizeof(aux_count));
+  REQUIRE(aux_count == 1);
+  const size_t aux_start = hll_constants::HLL_BYTE_ARR_START + 8;
+  size_t aux_offset = 0;
+  for (size_t offset = aux_start; offset < image.size(); offset += sizeof(uint32_t)) {
+    uint32_t pair;
+    std::memcpy(&pair, image.data() + offset, sizeof(pair));
+    if (pair != hll_constants::EMPTY) { aux_offset = offset; break; }
+  }
+  REQUIRE(aux_offset != 0);
+  auto set_aux_pair = [&image, aux_offset](uint32_t slot, uint8_t value) {
+    const uint32_t pair = HllUtil<>::pair(slot, value);
+    std::memcpy(image.data() + aux_offset, &pair, sizeof(pair));
+  };
+
+  SECTION("accepts a valid image") {
+    REQUIRE(deserialize_image(image, stream).get_estimate() == Approx(sketch.get_estimate()));
+  }
+  SECTION("rejects a register token without an aux entry") {
+    set_hll4_slot(image, 1, hll_constants::AUX_TOKEN);
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+  SECTION("rejects an aux entry for a slot without a token") {
+    set_aux_pair(1, 18);
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+  SECTION("rejects an aux value that fits in the register") {
+    set_aux_pair(0, 14);
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+  SECTION("rejects an aux table larger than the sketch") {
+    if (!compact) {
+      image[hll_constants::LG_ARR_BYTE] = 5;
+      image.resize(aux_start + (1 << 5) * sizeof(uint32_t), 0);
+      REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+    }
+  }
+}
+
+TEST_CASE("hll array: lg_k is checked", "[hll_array]") {
+  const bool stream = GENERATE(false, true);
+  const uint8_t lg_k = GENERATE(uint8_t(0), uint8_t(3), uint8_t(22), uint8_t(255));
+  CAPTURE(stream, lg_k);
+  hll_sketch sketch(8, HLL_8);
+  for (int i = 0; i < 1000; ++i) sketch.update(i);
+  auto image = sketch.serialize_compact();
+  image[hll_constants::LG_K_BYTE] = lg_k;
+  REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
 }
 
 } /* namespace datasketches */

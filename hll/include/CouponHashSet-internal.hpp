@@ -80,12 +80,36 @@ uint32_t CouponHashSet<A>::getSerializedArraySize(uint8_t lgK, uint8_t lgArrInts
 
 template<typename A>
 void CouponHashSet<A>::checkOccupiedSlots(const vector_int& coupons, uint32_t couponCount) {
-  const auto occupied = std::count_if(coupons.begin(), coupons.end(), [](uint32_t coupon) {
-    return coupon != hll_constants::EMPTY;
-  });
+  const uint8_t lgArrInts = count_trailing_zeros_in_u32(static_cast<uint32_t>(coupons.size()));
+  uint32_t occupied = 0;
+  for (uint32_t i = 0; i < coupons.size(); ++i) {
+    const uint32_t coupon = coupons[i];
+    if (coupon == hll_constants::EMPTY) continue;
+    ++occupied;
+    if (HllUtil<A>::getValue(coupon) == 0) {
+      throw std::invalid_argument("CouponHashSet contains a coupon with no value");
+    }
+    // each coupon must be where a lookup finds it, which also rules out duplicates
+    if (find<A>(coupons.data(), lgArrInts, coupon) != static_cast<int32_t>(i)) {
+      throw std::invalid_argument("CouponHashSet contains a misplaced or duplicate coupon");
+    }
+  }
   if (occupied != couponCount) {
     throw std::invalid_argument("CouponHashSet count does not match the number of occupied slots: "
         + std::to_string(couponCount) + " vs " + std::to_string(occupied));
+  }
+}
+
+template<typename A>
+void CouponHashSet<A>::addCompactCoupon(CouponHashSet& sketch, uint32_t coupon) {
+  if (HllUtil<A>::getValue(coupon) == 0) {
+    throw std::invalid_argument("CouponHashSet contains a coupon with no value");
+  }
+  const uint32_t countBefore = sketch.couponCount_;
+  // the count limit checked earlier keeps the set from being promoted here
+  sketch.couponUpdate(coupon);
+  if (sketch.couponCount_ == countBefore) {
+    throw std::invalid_argument("CouponHashSet contains a duplicate coupon");
   }
 }
 
@@ -121,9 +145,13 @@ CouponHashSet<A>* CouponHashSet<A>::newSet(const void* bytes, size_t len, const 
   HllUtil<A>::checkLgK(lgK);
   const uint8_t lgArrInts = data[hll_constants::LG_ARR_BYTE];
   const bool compactFlag = ((data[hll_constants::FLAGS_BYTE] & hll_constants::COMPACT_FLAG_MASK) ? true : false);
+  const bool emptyFlag = ((data[hll_constants::FLAGS_BYTE] & hll_constants::EMPTY_FLAG_MASK) ? true : false);
 
   uint32_t couponCount;
   std::memcpy(&couponCount, data + hll_constants::HASH_SET_COUNT_INT, sizeof(couponCount));
+  if (emptyFlag && couponCount != 0) {
+    throw std::invalid_argument("CouponHashSet marked empty has a non-zero count: " + std::to_string(couponCount));
+  }
   const uint32_t couponsInArray = getSerializedArraySize(lgK, lgArrInts, compactFlag, couponCount);
   const size_t arrayBytes = couponsInArray * sizeof(uint32_t);
   const size_t expectedLength = hll_constants::HASH_SET_INT_ARR_START + arrayBytes;
@@ -140,7 +168,7 @@ CouponHashSet<A>* CouponHashSet<A>::newSet(const void* bytes, size_t len, const 
     uint32_t coupon;
     for (uint32_t i = 0; i < couponCount; ++i, curPos += sizeof(coupon)) {
       std::memcpy(&coupon, curPos, sizeof(coupon));
-      sketch->couponUpdate(coupon);
+      addCompactCoupon(*sketch, coupon);
     }
   } else {
     sketch->coupons_.resize(couponsInArray);
@@ -183,10 +211,14 @@ CouponHashSet<A>* CouponHashSet<A>::newSet(std::istream& is, const A& allocator)
   HllUtil<A>::checkLgK(lgK);
   const uint8_t lgArrInts = listHeader[hll_constants::LG_ARR_BYTE];
   const bool compactFlag = ((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::COMPACT_FLAG_MASK) ? true : false);
+  const bool emptyFlag = ((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::EMPTY_FLAG_MASK) ? true : false);
 
   uint32_t couponCount;
   read(is, &couponCount, sizeof(couponCount));
   if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
+  if (emptyFlag && couponCount != 0) {
+    throw std::invalid_argument("CouponHashSet marked empty has a non-zero count: " + std::to_string(couponCount));
+  }
   const uint32_t couponsInArray = getSerializedArraySize(lgK, lgArrInts, compactFlag, couponCount);
 
   auto sketch = HllUtil<A>::template newObject<CouponHashSet<A>>(allocator, lgK, tgtHllType, allocator);
@@ -198,7 +230,7 @@ CouponHashSet<A>* CouponHashSet<A>::newSet(std::istream& is, const A& allocator)
       uint32_t coupon;
       read(is, &coupon, sizeof(coupon));
       if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
-      sketch->couponUpdate(coupon);
+      addCompactCoupon(*sketch, coupon);
     }
   } else {
     sketch->coupons_.resize(couponsInArray);

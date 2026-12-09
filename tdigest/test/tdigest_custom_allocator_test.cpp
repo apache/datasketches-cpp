@@ -18,6 +18,7 @@
  */
 
 #include <catch2/catch.hpp>
+#include <sstream>
 
 #include "tdigest.hpp"
 #include "test_allocator.hpp"
@@ -64,6 +65,30 @@ TEST_CASE("tdigest custom allocator: buffers grow as they fill", "[tdigest]") {
     for (double rank: {0.01, 0.25, 0.5, 0.75, 0.99}) {
       REQUIRE(grown.get_quantile(rank) == reference.get_quantile(rank));
     }
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("tdigest custom allocator: deserializing an empty image allocates like a new t-digest", "[tdigest]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    tdigest_d empty(100, alloc_d(0));
+    const long long empty_bytes = test_allocator_total_bytes;
+    const auto bytes = empty.serialize();
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    empty.serialize(s);
+
+    long long before = test_allocator_total_bytes;
+    const auto from_bytes = tdigest_d::deserialize(bytes.data(), bytes.size(), alloc_d(0));
+    REQUIRE(test_allocator_total_bytes - before == empty_bytes);
+    REQUIRE(from_bytes.is_empty());
+
+    before = test_allocator_total_bytes;
+    const auto from_stream = tdigest_d::deserialize(s, alloc_d(0));
+    REQUIRE(test_allocator_total_bytes - before == empty_bytes);
+    REQUIRE(from_stream.is_empty());
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);

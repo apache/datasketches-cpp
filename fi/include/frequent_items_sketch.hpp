@@ -365,6 +365,8 @@ private:
   reverse_purge_hash_map<T, W, H, E, A> map;
   static void check_preamble_longs(uint8_t preamble_longs, uint8_t flags_byte);
   static void check_total_weight(W total_weight);
+  static uint8_t start_lg_size(uint8_t lg_cur_size, uint32_t num_items);
+  static void check_weights(const W* weights, uint32_t num_items, W total_weight);
   static void check_serial_version(uint8_t serial_version);
   static void check_family_id(uint8_t family_id);
   static void check_size(uint8_t lg_cur_size, uint8_t lg_max_size);

@@ -18,6 +18,7 @@
  */
 
 #include <catch2/catch.hpp>
+#include <cstring>
 #include <ostream>
 #include <sstream>
 #include <cmath>
@@ -242,6 +243,44 @@ TEST_CASE("coupon list: rejects malformed coupon count in stream", "[coupon_list
   REQUIRE_THROWS_AS(
       CouponList<std::allocator<uint8_t>>::newList(ss, std::allocator<uint8_t>()),
       std::invalid_argument);
+}
+
+TEST_CASE("coupon list: validates coupons", "[coupon_list]") {
+  const bool compact = GENERATE(false, true);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(compact, stream);
+  hll_sketch sketch(8);
+  for (int i = 0; i < 3; ++i) sketch.update(i);
+  auto image = compact ? sketch.serialize_compact() : sketch.serialize_updatable();
+  auto get_coupon = [&image](size_t i) {
+    uint32_t coupon;
+    std::memcpy(&coupon, image.data() + hll_constants::LIST_INT_ARR_START + i * sizeof(coupon), sizeof(coupon));
+    return coupon;
+  };
+  auto set_coupon = [&image](size_t i, uint32_t coupon) {
+    std::memcpy(image.data() + hll_constants::LIST_INT_ARR_START + i * sizeof(coupon), &coupon, sizeof(coupon));
+  };
+  auto deserialize = [&image, stream]() {
+    if (!stream) return hll_sketch::deserialize(image.data(), image.size());
+    std::istringstream input(std::string(image.begin(), image.end()));
+    return hll_sketch::deserialize(input);
+  };
+
+  SECTION("accepts a valid image") {
+    REQUIRE(deserialize().get_estimate() == Approx(3).margin(0.1));
+  }
+  SECTION("rejects an empty flag with a non-zero count") {
+    image[hll_constants::FLAGS_BYTE] |= hll_constants::EMPTY_FLAG_MASK;
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+  SECTION("rejects a duplicate coupon") {
+    set_coupon(2, get_coupon(0));
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+  SECTION("rejects a coupon with no value") {
+    set_coupon(1, HllUtil<>::getLow26(get_coupon(1)));
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
 }
 
 } /* namespace datasketches */

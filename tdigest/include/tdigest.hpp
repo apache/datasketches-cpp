@@ -22,6 +22,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <cmath>
 #include <type_traits>
 #include <vector>
 
@@ -77,6 +78,8 @@ public:
   using allocator_type = Allocator;
 
   static const uint16_t DEFAULT_K = 200;
+  static const uint16_t MIN_K = 10;
+  static const uint16_t MAX_K = 32767; // the Java implementation stores k as a signed short
 
   using W = typename std::conditional<std::is_same<T, double>::value, uint64_t, uint32_t>::type;
 
@@ -85,7 +88,18 @@ public:
     centroid(T value, W weight): mean_(value), weight_(weight) {}
     void add(const centroid& other) {
       weight_ += other.weight_;
-      mean_ += (other.mean_ - mean_) * other.weight_ / weight_;
+      // Divide before multiplying, and when the means are so far apart that
+      // their difference is not finite (opposite signs near the limit of T), use
+      // the convex combination, whose terms then have opposite signs. Either
+      // way the mean of finite values stays finite; the original form gave
+      // inf or NaN for values near the largest double.
+      const double frac = static_cast<double>(other.weight_) / static_cast<double>(weight_);
+      const T delta = other.mean_ - mean_;
+      if (std::isfinite(delta)) {
+        mean_ += delta * frac;
+      } else {
+        mean_ = mean_ * (1 - frac) + other.mean_ * frac;
+      }
     }
     T get_mean() const { return mean_; }
     W get_weight() const { return weight_; }
@@ -109,7 +123,7 @@ public:
   /**
    * Constructor.
    * Storage for centroids and buffered values is allocated as it fills, see reserve().
-   * @param k affects the size of the sketch and its estimation error
+   * @param k affects the size of the sketch and its estimation error, from MIN_K to MAX_K
    * @param allocator used to allocate memory
    */
   explicit tdigest(uint16_t k = DEFAULT_K, const Allocator& allocator = Allocator());

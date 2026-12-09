@@ -329,18 +329,23 @@ frequent_items_sketch<T, W, H, E, A> frequent_items_sketch<T, W, H, E, A>::deser
   check_family_id(family_id);
   check_size(lg_cur_size, lg_max_size);
 
-  frequent_items_sketch sketch(lg_max_size, lg_cur_size, equal, allocator);
-  if (!is_empty) {
-    const auto num_items = read<uint32_t>(is);
-    read<uint32_t>(is); // unused
-    const auto total_weight = read<W>(is);
-    const auto offset = read<W>(is);
-    check_total_weight(total_weight);
-
+  if (is_empty) {
+    if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
+    return frequent_items_sketch(lg_max_size, LG_MIN_MAP_SIZE, equal, allocator);
+  }
+  const auto num_items = read<uint32_t>(is);
+  read<uint32_t>(is); // unused
+  const auto total_weight = read<W>(is);
+  const auto offset = read<W>(is);
+  check_total_weight(total_weight);
+  frequent_items_sketch sketch(lg_max_size, start_lg_size(lg_cur_size, num_items), equal, allocator);
+  {
     // batch deserialization with intermediate array of items and weights
     using AllocW = typename std::allocator_traits<A>::template rebind_alloc<W>;
     std::vector<W, AllocW> weights(num_items, 0, allocator);
     read(is, weights.data(), sizeof(W) * num_items);
+    if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
+    check_weights(weights.data(), num_items, total_weight);
     A alloc(allocator);
     std::unique_ptr<T, items_deleter> items(alloc.allocate(num_items), items_deleter(num_items, false, alloc));
     sd.deserialize(is, items.get(), num_items);
@@ -383,22 +388,23 @@ frequent_items_sketch<T, W, H, E, A> frequent_items_sketch<T, W, H, E, A>::deser
   check_size(lg_cur_size, lg_max_size);
   ensure_minimum_memory(size, preamble_longs * sizeof(uint64_t));
 
-  frequent_items_sketch sketch(lg_max_size, lg_cur_size, equal, allocator);
-  if (!is_empty) {
-    uint32_t num_items;
-    ptr += copy_from_mem(ptr, num_items);
-    ptr += sizeof(uint32_t); // unused
-    W total_weight;
-    ptr += copy_from_mem(ptr, total_weight);
-    W offset;
-    ptr += copy_from_mem(ptr, offset);
-    check_total_weight(total_weight);
-
+  if (is_empty) return frequent_items_sketch(lg_max_size, LG_MIN_MAP_SIZE, equal, allocator);
+  uint32_t num_items;
+  ptr += copy_from_mem(ptr, num_items);
+  ptr += sizeof(uint32_t); // unused
+  W total_weight;
+  ptr += copy_from_mem(ptr, total_weight);
+  W offset;
+  ptr += copy_from_mem(ptr, offset);
+  check_total_weight(total_weight);
+  frequent_items_sketch sketch(lg_max_size, start_lg_size(lg_cur_size, num_items), equal, allocator);
+  {
     ensure_minimum_memory(size, ptr - base + (sizeof(W) * num_items));
     // batch deserialization with intermediate array of items and weights
     using AllocW = typename std::allocator_traits<A>::template rebind_alloc<W>;
     std::vector<W, AllocW> weights(num_items, 0, allocator);
     ptr += copy_from_mem(ptr, weights.data(), sizeof(W) * num_items);
+    check_weights(weights.data(), num_items, total_weight);
     A alloc(allocator);
     std::unique_ptr<T, items_deleter> items(alloc.allocate(num_items), items_deleter(num_items, false, alloc));
     const size_t bytes_remaining = size - (ptr - base);
@@ -450,12 +456,42 @@ void frequent_items_sketch<T, W, H, E, A>::check_family_id(uint8_t family_id) {
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
+uint8_t frequent_items_sketch<T, W, H, E, A>::start_lg_size(uint8_t lg_cur_size, uint32_t num_items) {
+  const double load_factor = reverse_purge_hash_map<T, W, H, E, A>::LOAD_FACTOR;
+  if (num_items > static_cast<double>(uint64_t(1) << lg_cur_size) * load_factor) {
+    throw std::invalid_argument("Possible corruption: number of items exceeds the map capacity: " + std::to_string(num_items));
+  }
+  // The items are inserted one by one, and the map grows as needed up to its
+  // maximum size, so it can start at the size the items need.
+  uint8_t lg_size = LG_MIN_MAP_SIZE;
+  while (lg_size < lg_cur_size && static_cast<double>(uint64_t(1) << lg_size) * load_factor < num_items) ++lg_size;
+  return lg_size;
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
+void frequent_items_sketch<T, W, H, E, A>::check_weights(const W* weights, uint32_t num_items, W total_weight) {
+  // each item has a positive weight, and together they cannot exceed the total weight
+  W sum = 0;
+  for (uint32_t i = 0; i < num_items; ++i) {
+    if (!(weights[i] > 0) || weights[i] > total_weight - sum) {
+      throw std::invalid_argument("Possible corruption: item weights inconsistent with the total weight");
+    }
+    sum += weights[i];
+  }
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::check_size(uint8_t lg_cur_size, uint8_t lg_max_size) {
   if (lg_cur_size > lg_max_size) {
     throw std::invalid_argument("Possible corruption: expected lg_cur_size <= lg_max_size: " + std::to_string(lg_cur_size) + " <= " + std::to_string(lg_max_size));
   }
   if (lg_cur_size < LG_MIN_MAP_SIZE) {
     throw std::invalid_argument("Possible corruption: lg_cur_size must not be less than " + std::to_string(LG_MIN_MAP_SIZE) + ": " + std::to_string(lg_cur_size));
+  }
+  // Both are shift counts in the map (1 << lg_cur_size is an int); a map of
+  // 2^30 slots is already far beyond any sketch in practice.
+  if (lg_max_size > 30) {
+    throw std::invalid_argument("Possible corruption: lg_max_size must not exceed 30: " + std::to_string(lg_max_size));
   }
 }
 

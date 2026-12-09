@@ -20,6 +20,7 @@
 #ifndef _AUXHASHMAP_INTERNAL_HPP_
 #define _AUXHASHMAP_INTERNAL_HPP_
 
+#include <cstring>
 #include <stdexcept>
 
 #include "HllUtil.hpp"
@@ -66,11 +67,22 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
     lgArrInts = lgAuxArrInts;
   }
   
+  // lgArrInts comes from the image and is used as a shift count; an aux table
+  // larger than 2^lgConfigK entries cannot occur
+  if (lgArrInts > lgConfigK) {
+    throw std::invalid_argument("Possible corruption: AuxHashMap size exceeds lg_k");
+  }
   const uint32_t configKmask = (1 << lgConfigK) - 1;
 
   AuxHashMap<A>* auxHashMap;
   std::unique_ptr<AuxHashMap<A>, std::function<void(AuxHashMap<A>*)>> aux_ptr(nullptr, make_deleter());
-  const uint32_t* auxPtr = static_cast<const uint32_t*>(bytes);
+  // the pairs can be at any offset in the image, so read them with memcpy
+  const uint8_t* auxBytes = static_cast<const uint8_t*>(bytes);
+  auto readPair = [auxBytes](uint32_t i) {
+    uint32_t pair;
+    std::memcpy(&pair, auxBytes + static_cast<size_t>(i) * sizeof(uint32_t), sizeof(pair));
+    return pair;
+  };
   if (srcCompact) {
     if (len < auxCount * sizeof(int)) {
       throw std::out_of_range("Input array too small to hold AuxHashMap image");
@@ -78,7 +90,7 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
     auxHashMap = newAuxHashMap(lgArrInts, lgConfigK, allocator);
     aux_ptr.reset(auxHashMap);
     for (uint32_t i = 0; i < auxCount; ++i) {
-      const uint32_t pair = auxPtr[i];
+      const uint32_t pair = readPair(i);
       const uint32_t slotNo = HllUtil<A>::getLow26(pair) & configKmask;
       const uint8_t value = HllUtil<A>::getValue(pair);
       auxHashMap->mustAdd(slotNo, value);
@@ -91,7 +103,7 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
     auxHashMap = newAuxHashMap(lgArrInts, lgConfigK, allocator);
     aux_ptr.reset(auxHashMap);
     for (uint32_t i = 0; i < itemsToRead; ++i) {
-      const uint32_t pair = auxPtr[i];
+      const uint32_t pair = readPair(i);
       if (pair == hll_constants::EMPTY) { continue; }
       const uint32_t slotNo = HllUtil<A>::getLow26(pair) & configKmask;
       const uint8_t value = HllUtil<A>::getValue(pair);
@@ -117,6 +129,11 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(std::istream& is, uint8_t lgConfigK,
     lgArrInts = lgAuxArrInts;
   }
 
+  // lgArrInts comes from the image and is used as a shift count; an aux table
+  // larger than 2^lgConfigK entries cannot occur
+  if (lgArrInts > lgConfigK) {
+    throw std::invalid_argument("Possible corruption: AuxHashMap size exceeds lg_k");
+  }
   AuxHashMap<A>* auxHashMap = newAuxHashMap(lgArrInts, lgConfigK, allocator);
   typedef std::unique_ptr<AuxHashMap<A>, std::function<void(AuxHashMap<A>*)>> aux_hash_map_ptr;
   aux_hash_map_ptr aux_ptr(auxHashMap, auxHashMap->make_deleter());
