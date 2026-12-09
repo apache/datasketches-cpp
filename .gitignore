@@ -6,6 +6,9 @@
 # Visual Studio Code
 .vscode/
 
+# Claude Code (local settings and worktrees)
+.claude/
+
 # OSX files
 .DS_Store
 
