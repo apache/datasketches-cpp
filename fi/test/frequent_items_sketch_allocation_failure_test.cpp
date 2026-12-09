@@ -410,14 +410,16 @@ TEST_CASE("frequent items: a failed sort buffer allocation throws and leaves the
   {
     sketch_type sketch = make_sketch(8, 3, 0, 100, control);
     const auto bytes_before = bytes(sketch);
-    // with the stable sort off, every allocation of the query grows the row vector
-    sketch.set_stable_sort(false);
+    // a row vector that grows to the 100 rows of the query makes the same allocations
     control.arm(std::numeric_limits<long>::max());
-    REQUIRE(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0).size() == 100);
+    {
+      const failing_allocator<sketch_type::row> row_allocator(control);
+      sketch_type::vector_row rows(row_allocator);
+      for (int i = 0; i < 100; ++i) rows.push_back(sketch_type::row(nullptr, 0, 0));
+    }
     const long row_allocations = control.count;
     control.disarm();
-    // the next allocation is the buffer of the stable sort
-    sketch.set_stable_sort(true);
+    // the next allocation is the buffer of the sort
     control.arm(row_allocations);
     REQUIRE_THROWS_AS(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0), std::bad_alloc);
     control.arm(row_allocations);

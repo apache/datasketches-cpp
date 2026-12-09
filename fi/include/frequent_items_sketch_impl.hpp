@@ -45,8 +45,7 @@ map(
   std::max(lg_max_map_size, frequent_items_sketch::LG_MIN_MAP_SIZE),
   equal,
   allocator
-),
-stable_sort(true)
+)
 {
   if (lg_start_map_size > lg_max_map_size) { throw std::invalid_argument("starting size must not be greater than maximum size"); }
 }
@@ -57,7 +56,6 @@ frequent_items_sketch<T, W, H, E, A>& frequent_items_sketch<T, W, H, E, A>::oper
   map = other.map;
   total_weight = other.total_weight;
   offset = other.offset;
-  stable_sort = other.stable_sort;
   return *this;
 }
 
@@ -186,22 +184,7 @@ auto frequent_items_sketch<T, W, H, E, A>::get_frequent_items(frequent_items_err
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
-void frequent_items_sketch<T, W, H, E, A>::set_stable_sort(bool stable) {
-  stable_sort = stable;
-}
-
-template<typename T, typename W, typename H, typename E, typename A>
-bool frequent_items_sketch<T, W, H, E, A>::is_stable_sort() const {
-  return stable_sort;
-}
-
-template<typename T, typename W, typename H, typename E, typename A>
-void frequent_items_sketch<T, W, H, E, A>::sort_rows(vector_row& rows) const {
-  if (!stable_sort) {
-    // sort by estimate in descending order
-    std::sort(rows.begin(), rows.end(), [](row a, row b){ return a.get_estimate() > b.get_estimate(); });
-    return;
-  }
+void frequent_items_sketch<T, W, H, E, A>::sort_rows(vector_row& rows) {
   // not std::stable_sort, which takes its buffer from operator new instead of the sketch's allocator
   vector_row buffer(rows.get_allocator());
   if (rows.size() > INSERTION_SORT_SIZE) buffer.assign(rows.begin(), rows.begin() + rows.size() / 2);

@@ -286,16 +286,16 @@ std::vector<int64_t> to_string_items(const tie_sketch& sketch) {
 }
 
 // Items 1..n with weights 1 + i % m, in the order of a map with the same updates as the sketch,
-// sorted by std::stable_sort or std::sort
-std::vector<int64_t> expected_items(uint8_t lg_max_map_size, int64_t n, int64_t m, bool stable) {
+// sorted by std::stable_sort
+std::vector<int64_t> expected_items(uint8_t lg_max_map_size, int64_t n, int64_t m) {
   reverse_purge_hash_map<int64_t, uint64_t, identity_hash> map(tie_sketch::LG_MIN_MAP_SIZE, lg_max_map_size,
       std::equal_to<int64_t>(), std::allocator<int64_t>());
   for (int64_t i = 1; i <= n; ++i) map.adjust_or_insert(i, 1 + i % m);
   tie_sketch::vector_row rows;
   for (auto it: map) rows.push_back(tie_sketch::row(&it.first, it.second, 0));
-  auto by_estimate = [](tie_sketch::row a, tie_sketch::row b) { return a.get_estimate() > b.get_estimate(); };
-  if (stable) std::stable_sort(rows.begin(), rows.end(), by_estimate);
-  else std::sort(rows.begin(), rows.end(), by_estimate);
+  std::stable_sort(rows.begin(), rows.end(), [](tie_sketch::row a, tie_sketch::row b) {
+    return a.get_estimate() > b.get_estimate();
+  });
   return items_of(rows);
 }
 }
@@ -303,7 +303,6 @@ std::vector<int64_t> expected_items(uint8_t lg_max_map_size, int64_t n, int64_t 
 TEST_CASE("frequent items: rows with equal estimates are in the java order", "[frequent_items_sketch]") {
   tie_sketch sketch(6);
   for (int64_t i = 1; i <= 40; ++i) sketch.update(i, 1 + i % 3);
-  REQUIRE(sketch.is_stable_sort());
   // datasketches-java dc2a6b4a, FrequentItemsSketch.getFrequentItems
   const std::vector<int64_t> expected {
     2, 5, 14, 35, 17, 29, 23, 11, 8, 26, 20, 38, 32, // estimate 3
@@ -323,41 +322,9 @@ TEST_CASE("frequent items: the stable sort gives the std::stable_sort order", "[
       for (int64_t i = 1; i <= n; ++i) sketch.update(i, 1 + i % m);
       REQUIRE(sketch.get_maximum_error() == 0);
       REQUIRE(items_of(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 0)) ==
-          expected_items(12, n, m, true));
+          expected_items(12, n, m));
     }
   }
-}
-
-TEST_CASE("frequent items: with the stable sort off, rows are in the std::sort order", "[frequent_items_sketch]") {
-  // catches an ignored setting only where std::sort reorders these ties, as libstdc++ does
-  tie_sketch sketch(6);
-  sketch.set_stable_sort(false);
-  for (int64_t i = 1; i <= 40; ++i) sketch.update(i, 1 + i % 3);
-  const auto expected = expected_items(6, 40, 3, false);
-  REQUIRE(items_of(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 0)) == expected);
-  REQUIRE(items_of(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES)) == expected);
-  REQUIRE(to_string_items(sketch) == expected);
-}
-
-TEST_CASE("frequent items: stable sort setting is copied and not serialized", "[frequent_items_sketch]") {
-  tie_sketch sketch(6);
-  for (int64_t i = 1; i <= 40; ++i) sketch.update(i, 1 + i % 3);
-  const auto bytes = sketch.serialize();
-  sketch.set_stable_sort(false);
-  REQUIRE(sketch.serialize() == bytes);
-
-  tie_sketch copy(sketch);
-  REQUIRE_FALSE(copy.is_stable_sort());
-  tie_sketch assigned(3);
-  assigned = sketch;
-  REQUIRE_FALSE(assigned.is_stable_sort());
-  tie_sketch moved(std::move(copy));
-  REQUIRE_FALSE(moved.is_stable_sort());
-  sketch.reset();
-  REQUIRE_FALSE(sketch.is_stable_sort());
-
-  auto sketch2 = tie_sketch::deserialize(bytes.data(), bytes.size());
-  REQUIRE(sketch2.is_stable_sort());
 }
 
 TEST_CASE("frequent items: reset", "[frequent_items_sketch]") {

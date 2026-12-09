@@ -111,9 +111,8 @@ TEST_CASE("frequent items: to_string with items uses the allocator instance", "[
   REQUIRE(test_allocator_total_bytes == 0);
 }
 
-// An allocator that counts its allocate() calls and bytes.
+// An allocator that counts its allocate() calls.
 static long long counting_allocations = 0;
-static long long counting_bytes = 0;
 
 template<typename T>
 struct counting_allocator {
@@ -123,7 +122,6 @@ struct counting_allocator {
   counting_allocator(const counting_allocator<U>&) {}
   T* allocate(std::size_t n) {
     ++counting_allocations;
-    counting_bytes += static_cast<long long>(n * sizeof(T));
     return static_cast<T*>(::operator new(n * sizeof(T)));
   }
   void deallocate(T* p, std::size_t) { ::operator delete(p); }
@@ -142,28 +140,6 @@ TEST_CASE("frequent items: a purge does not allocate", "[frequent_items_sketch]"
   for (int i = 1000; i < 100000; ++i) s.update(i); // thousands of purges
   REQUIRE(counting_allocations == before);
   REQUIRE(s.get_total_weight() == 100000);
-}
-
-TEST_CASE("frequent items: the stable sort takes its buffer from the allocator", "[frequent_items_sketch]") {
-  using sketch = frequent_items_sketch<int, uint64_t, std::hash<int>, std::equal_to<int>, counting_allocator<int>>;
-  sketch s(8);
-  for (int i = 0; i < 100; ++i) s.update(i, 1 + i % 3);
-  for (int print_items = 0; print_items < 2; ++print_items) {
-    long long allocations[2];
-    long long bytes[2];
-    for (int stable = 0; stable < 2; ++stable) {
-      s.set_stable_sort(stable == 1);
-      const long long allocations_before = counting_allocations;
-      const long long bytes_before = counting_bytes;
-      if (print_items) s.to_string(true);
-      else s.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES);
-      allocations[stable] = counting_allocations - allocations_before;
-      bytes[stable] = counting_bytes - bytes_before;
-    }
-    // one buffer for at least half of the 100 rows
-    REQUIRE(allocations[1] == allocations[0] + 1);
-    REQUIRE(bytes[1] - bytes[0] >= static_cast<long long>(50 * sizeof(sketch::row)));
-  }
 }
 
 namespace {
