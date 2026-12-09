@@ -39,11 +39,14 @@ namespace datasketches {
 namespace {
 
 // After arm(n), allocation number n (counting from 0) throws std::bad_alloc.
+// After arm_size(bytes), the first allocation of that many bytes throws.
 struct allocation_control {
   long count = 0;
   long fail_at = -1;
+  size_t fail_size = 0;
   void arm(long at) { count = 0; fail_at = at; }
-  void disarm() { fail_at = -1; }
+  void arm_size(size_t bytes) { fail_size = bytes; }
+  void disarm() { fail_at = -1; fail_size = 0; }
 };
 
 template<typename T>
@@ -55,6 +58,10 @@ struct failing_allocator: test_allocator<T> {
   failing_allocator(const failing_allocator<U>& other): test_allocator<T>(0), control(other.control) {}
   T* allocate(std::size_t n, const T* hint = nullptr) {
     if (control->fail_at >= 0 && control->count++ == control->fail_at) throw std::bad_alloc();
+    if (control->fail_size != 0 && n * sizeof(T) == control->fail_size) {
+      control->fail_size = 0;
+      throw std::bad_alloc();
+    }
     return test_allocator<T>::allocate(n, hint);
   }
 };
@@ -396,6 +403,28 @@ TEST_CASE("frequent items: an update that needs no allocation succeeds when ever
     sketch.update(key, 4); // the key is found, so the map copies nothing
     control.disarm();
     REQUIRE(bytes(sketch) == bytes(expected));
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("frequent items: a failed sort buffer allocation throws and leaves the sketch unchanged",
+    "[frequent_items_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  allocation_control control;
+  {
+    sketch_type sketch = make_sketch(8, 3, 0, 100, control);
+    const auto bytes_before = bytes(sketch);
+    // the sort buffer holds half of the 100 rows
+    const size_t buffer_bytes = 50 * sizeof(sketch_type::row);
+    control.arm_size(buffer_bytes);
+    REQUIRE_THROWS_AS(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0), std::bad_alloc);
+    control.arm_size(buffer_bytes);
+    REQUIRE_THROWS_AS(sketch.to_string(true), std::bad_alloc);
+    control.disarm();
+    REQUIRE(bytes(sketch) == bytes_before);
+    REQUIRE(sketch.get_frequent_items(NO_FALSE_POSITIVES, 0).size() == 100);
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);

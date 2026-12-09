@@ -18,11 +18,14 @@
  */
 
 #include <catch2/catch.hpp>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <sstream>
 #include <fstream>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 #include "frequent_items_sketch.hpp"
 #include <undersized_serde.hpp>
@@ -263,6 +266,116 @@ TEST_CASE("frequent items: purge at 2048 slots samples 1024 counts", "[frequent_
   REQUIRE(sketch.get_maximum_error() == 517);
   REQUIRE(sketch.get_num_active_items() == 758);
   REQUIRE(sketch.get_total_weight() == 784431);
+}
+
+namespace {
+using tie_sketch = frequent_items_sketch<int64_t, uint64_t, identity_hash>;
+
+std::vector<int64_t> items_of(const tie_sketch::vector_row& rows) {
+  std::vector<int64_t> items;
+  for (const auto& row: rows) items.push_back(row.get_item());
+  return items;
+}
+
+std::vector<int64_t> to_string_items(const tie_sketch& sketch) {
+  std::istringstream is(sketch.to_string(true));
+  std::string line;
+  while (std::getline(is, line) && line != "   item, estimate, lower bound, upper bound") {}
+  std::vector<int64_t> items;
+  while (std::getline(is, line) && line != "### End items") items.push_back(std::stoll(line));
+  return items;
+}
+
+// (item, weight) updates or (item, estimate) rows
+using item_values = std::vector<std::pair<int64_t, uint64_t>>;
+
+item_values rows_of(const tie_sketch::vector_row& rows) {
+  item_values values;
+  for (const auto& row: rows) values.emplace_back(row.get_item(), row.get_estimate());
+  return values;
+}
+
+void append(item_values& rows, uint64_t estimate, std::initializer_list<int64_t> items) {
+  for (int64_t item: items) rows.emplace_back(item, estimate);
+}
+
+void update_all(tie_sketch& sketch, const item_values& updates) {
+  for (const auto& u: updates) sketch.update(u.first, u.second);
+}
+
+// The rows of a map with the same updates as the sketch, in map order, filtered by err_type at the
+// maximum error, sorted by std::stable_sort
+std::vector<int64_t> expected_items(uint8_t lg_max_map_size, const item_values& updates,
+    frequent_items_error_type err_type) {
+  reverse_purge_hash_map<int64_t, uint64_t, identity_hash> map(tie_sketch::LG_MIN_MAP_SIZE, lg_max_map_size,
+      std::equal_to<int64_t>(), std::allocator<int64_t>());
+  uint64_t offset = 0;
+  for (const auto& u: updates) offset += map.adjust_or_insert(u.first, u.second);
+  tie_sketch::vector_row rows;
+  for (auto it: map) {
+    if (err_type == frequent_items_error_type::NO_FALSE_NEGATIVES || it.second > offset) {
+      rows.push_back(tie_sketch::row(&it.first, it.second, offset));
+    }
+  }
+  std::stable_sort(rows.begin(), rows.end(), [](tie_sketch::row a, tie_sketch::row b) {
+    return a.get_estimate() > b.get_estimate();
+  });
+  return items_of(rows);
+}
+}
+
+TEST_CASE("frequent items: rows with equal estimates are in the java order", "[frequent_items_sketch]") {
+  tie_sketch sketch(6);
+  for (int64_t i = 1; i <= 40; ++i) sketch.update(i, 1 + i % 3);
+  // datasketches-java dc2a6b4a, FrequentItemsSketch.getFrequentItems
+  const std::vector<int64_t> expected {
+    2, 5, 14, 35, 17, 29, 23, 11, 8, 26, 20, 38, 32, // estimate 3
+    16, 34, 4, 25, 37, 28, 40, 10, 31, 7, 13, 1, 22, 19, // estimate 2
+    3, 15, 30, 6, 33, 21, 36, 9, 39, 18, 12, 24, 27 // estimate 1
+  };
+  REQUIRE(items_of(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 0)) == expected);
+  REQUIRE(items_of(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES)) == expected);
+  REQUIRE(to_string_items(sketch) == expected);
+
+  // after purges, from the same Java version: 40 heavy items with 3 tied weights, and light items
+  // that NO_FALSE_POSITIVES drops
+  tie_sketch purged(7);
+  for (int64_t i = 1; i <= 40; ++i) purged.update(i, 100 + i % 3);
+  for (int64_t i = 41; i <= 240; ++i) purged.update(i, 1);
+  REQUIRE(purged.get_maximum_error() == 3);
+  item_values expected_rows;
+  append(expected_rows, 102, {38, 14, 29, 26, 35, 20, 23, 8, 2, 17, 32, 5, 11});
+  append(expected_rows, 101, {31, 28, 25, 1, 19, 22, 4, 13, 40, 7, 37, 16, 10, 34});
+  append(expected_rows, 100, {39, 18, 9, 6, 12, 33, 15, 21, 30, 3, 27, 36, 24});
+  REQUIRE(rows_of(purged.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES)) == expected_rows);
+  append(expected_rows, 4, {231, 233, 229, 226, 236, 217, 214, 216, 235, 212, 215, 230, 213, 218, 240, 238, 225,
+      234, 219, 227, 239, 222, 228, 223, 224, 232, 221, 237, 220});
+  REQUIRE(rows_of(purged.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES)) == expected_rows);
+}
+
+TEST_CASE("frequent items: the stable sort gives the std::stable_sort order", "[frequent_items_sketch]") {
+  for (int64_t n: {0, 1, 2, 32, 33, 64, 65, 100, 1000, 3072}) {
+    // all weights equal, three weights, distinct weights
+    for (int64_t m: {int64_t(1), int64_t(3), n + 1}) {
+      item_values updates;
+      for (int64_t i = 1; i <= n; ++i) updates.emplace_back(i, 1 + i % m);
+      tie_sketch sketch(12);
+      update_all(sketch, updates);
+      REQUIRE(sketch.get_maximum_error() == 0);
+      REQUIRE(items_of(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_NEGATIVES, 0)) ==
+          expected_items(12, updates, frequent_items_error_type::NO_FALSE_NEGATIVES));
+    }
+  }
+  // purges keep 40 heavy items with 3 tied weights, and NO_FALSE_POSITIVES drops the light ones
+  item_values updates;
+  for (int64_t i = 1; i <= 40; ++i) updates.emplace_back(i, 100 + i % 3);
+  for (int64_t i = 41; i <= 240; ++i) updates.emplace_back(i, 1);
+  tie_sketch sketch(7);
+  update_all(sketch, updates);
+  REQUIRE(sketch.get_maximum_error() > 0);
+  const auto items = items_of(sketch.get_frequent_items(frequent_items_error_type::NO_FALSE_POSITIVES));
+  REQUIRE(items.size() == 40);
+  REQUIRE(items == expected_items(7, updates, frequent_items_error_type::NO_FALSE_POSITIVES));
 }
 
 TEST_CASE("frequent items: reset", "[frequent_items_sketch]") {

@@ -98,6 +98,19 @@ TEST_CASE("frequent items: negative weight", "[frequent_items_sketch]") {
   REQUIRE(test_allocator_total_bytes == 0);
 }
 
+TEST_CASE("frequent items: to_string with items uses the allocator instance", "[frequent_items_sketch]") {
+  test_allocator_total_bytes = 0;
+  {
+    // test_allocator throws if it is default-constructed
+    frequent_test_type_sketch sketch(3, frequent_test_type_sketch::LG_MIN_MAP_SIZE, test_type_equal(), 0);
+    sketch.update(1, 2);
+    sketch.update(2);
+    const auto summary = sketch.to_string(true);
+    REQUIRE(summary.find("   1, 2, 2, 2\n   2, 1, 1, 1\n") != std::string::npos);
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+}
+
 // An allocator that counts its allocate() calls.
 static long long counting_allocations = 0;
 

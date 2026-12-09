@@ -253,6 +253,9 @@ public:
    * There may be items omitted from the set with true frequencies greater than the
    * threshold (false negatives).</p>
    *
+   * <p>Rows are in descending order of estimate. Rows with equal estimates keep the order of the
+   * internal hash map, as Java does.</p>
+   *
    * @param err_type determines whether no false positives or no false negatives are desired.
    * @return an array of frequent items
    */
@@ -278,6 +281,9 @@ public:
    *
    * <p>If the threshold is lower than get_maximum_error(), then get_maximum_error() will be used instead.
    * For integer weights, it has no effect on NO_FALSE_NEGATIVES.</p>
+   *
+   * <p>Rows are in descending order of estimate. Rows with equal estimates keep the order of the
+   * internal hash map, as Java does.</p>
    *
    * @param err_type determines whether no false positives or no false negatives are desired.
    * @param threshold to include items in the result list
@@ -355,6 +361,7 @@ private:
   static const uint8_t PREAMBLE_LONGS_EMPTY = 1;
   static const uint8_t PREAMBLE_LONGS_NONEMPTY = 4;
   static constexpr double EPSILON_FACTOR = 3.5;
+  static const size_t INSERTION_SORT_SIZE = 32; // merge_sort() sorts runs up to this size by insertion
   // Emptiness of a serialized image is determined by preamble longs (1 for empty, 4 otherwise).
   // The flags byte is only cross-checked against it. Due to a mistake different bits were used
   // in C++ and Java to indicate an empty sketch, therefore both are set for compatibility with
@@ -363,6 +370,8 @@ private:
   W total_weight;
   W offset;
   reverse_purge_hash_map<T, W, H, E, A> map;
+  static void sort_rows(vector_row& rows);
+  static void merge_sort(vector_row& rows, vector_row& buffer, size_t begin, size_t end);
   static void check_preamble_longs(uint8_t preamble_longs, uint8_t flags_byte);
   static void check_total_weight(W total_weight);
   static uint8_t start_lg_size(uint8_t lg_cur_size, uint32_t num_items);
