@@ -21,6 +21,8 @@
 
 #include <catch2/catch.hpp>
 
+#include <algorithm>
+#include <cstring>
 #include <vector>
 #include <string>
 #include <sstream>
@@ -310,6 +312,26 @@ TEST_CASE("ebpps sketch: serialize with header", "[ebpps_sketch]") {
     auto sk2 = ebpps_sketch<int>::deserialize(bytes.data() + header_size, bytes.size() - header_size);
     check_if_equal(sk, sk2);
   }
+}
+
+TEST_CASE("ebpps sketch: a sample with only a partial item round trips", "[ebpps_sketch]") {
+  // a sketch with C = 0.5 holds no full items, only a partial one
+  ebpps_sketch<int> sk(1);
+  sk.update(1, 1.0);
+  auto bytes = sk.serialize();
+  const uint8_t has_partial_item = 8;
+  const double c = 0.5;
+  bytes[3] |= has_partial_item;
+  std::memcpy(&bytes[40], &c, sizeof(c));
+  const auto sk2 = ebpps_sketch<int>::deserialize(bytes.data(), bytes.size());
+  REQUIRE(sk2.get_c() == c);
+  const auto bytes2 = sk2.serialize();
+  REQUIRE(bytes2.size() == bytes.size());
+  REQUIRE(std::equal(bytes.begin(), bytes.end(), bytes2.begin()));
+  std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+  sk2.serialize(ss);
+  const auto sk3 = ebpps_sketch<int>::deserialize(ss);
+  REQUIRE(sk3.get_c() == c);
 }
 
 }
