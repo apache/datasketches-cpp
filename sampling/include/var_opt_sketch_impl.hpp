@@ -510,6 +510,13 @@ var_opt_sketch<T, A> var_opt_sketch<T, A>::deserialize(const void* bytes, size_t
     total_wt_r = 0.0;
   }
 
+  // In full mode the arrays hold k + 1 = h + r + 1 entries, and the image holds h weights and h + r items.
+  // Every serialized item takes at least one byte, so check that the rest of the image could hold them
+  // before allocating, which keeps a short image from asking for a large allocation.
+  if (preamble_longs == PREAMBLE_LONGS_FULL) {
+    ensure_minimum_memory(end_ptr - ptr, static_cast<uint64_t>(h) * sizeof(double) + static_cast<uint64_t>(h) + r);
+  }
+
   // read the first h_ weights, fill in rest of array with -1.0
   check_memory_size(ptr - base + (h * sizeof(double)), size);
   std::unique_ptr<double, weights_deleter> weights(AllocDouble(allocator).allocate(array_size),
@@ -1501,7 +1508,8 @@ class var_opt_sketch<T, A>::marks_deleter {
   marks_deleter(uint32_t num, const A& allocator) : num(num), allocator(allocator) {}
   void operator() (bool* ptr) {
     if (ptr != nullptr) {
-      allocator.deallocate(ptr, 1);
+      // the marks array is allocated with num elements
+      allocator.deallocate(ptr, num);
     }
   }
   private:
