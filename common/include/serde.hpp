@@ -27,6 +27,7 @@
 #include <string>
 #include <exception>
 
+#include "common_defs.hpp"
 #include "memory_operations.hpp"
 
 namespace datasketches {
@@ -166,11 +167,9 @@ struct serde<std::string> {
         uint32_t length;
         is.read((char*)&length, sizeof(length));
         if (!is.good()) { break; }
+        // the length is not trusted until the bytes have arrived
         std::string str;
-        str.reserve(length);
-        for (uint32_t j = 0; j < length; j++) {
-          str.push_back(static_cast<char>(is.get()));
-        }
+        read_in_chunks(is, str, length);
         if (!is.good()) { break; }
         new (&items[i]) std::string(std::move(str));
       }

@@ -21,6 +21,7 @@
 
 #include <catch2/catch.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -1358,6 +1359,21 @@ TEST_CASE("hll allocator pointer: construction failure releases storage", "[hll_
   }));
   REQUIRE(failure.calls == 2);
   balance.check_no_leaks();
+}
+
+
+TEST_CASE("hll sketch: stream reader allocates as the data arrives", "[hll_sketch]") {
+  using hll_test_sketch = hll_sketch_alloc<test_allocator<uint8_t>>;
+  for (int n: {10, 200, 10000}) { // list, set and HLL mode
+    for (target_hll_type type: {HLL_4, HLL_6, HLL_8}) {
+      CAPTURE(n, type);
+      hll_test_sketch sketch(12, type, false, test_allocator<uint8_t>(0));
+      for (int i = 0; i < n; ++i) sketch.update(i);
+      std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+      sketch.serialize_updatable(s);
+      check_stream_counts(s.str(), [](std::istream& is) { hll_test_sketch::deserialize(is, test_allocator<uint8_t>(0)); });
+    }
+  }
 }
 
 } // namespace datasketches

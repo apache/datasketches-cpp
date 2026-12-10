@@ -21,6 +21,7 @@
 #include <var_opt_union.hpp>
 #include <test_type.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 
 #include <catch2/catch.hpp>
 
@@ -91,6 +92,39 @@ TEST_CASE( "varopt union: move", "[var_opt_union][test_type]") {
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+
+TEST_CASE("varopt: stream reader allocates as the data arrives", "[var_opt_sketch]") {
+  for (int n: {5, 100}) { // warmup and full
+    CAPTURE(n);
+    var_opt_test_sketch sketch(10, var_opt_test_sketch::DEFAULT_RESIZE_FACTOR, 0);
+    for (int i = 0; i < n; ++i) sketch.update(i, 1.0 + i);
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    sketch.serialize(s, test_type_serde());
+    check_stream_counts(s.str(), [](std::istream& is) { var_opt_test_sketch::deserialize(is, test_type_serde(), alloc(0)); });
+    var_opt_test_union u(10, 0);
+    u.update(sketch);
+    std::stringstream su(std::ios::in | std::ios::out | std::ios::binary);
+    u.serialize(su, test_type_serde());
+    check_stream_counts(su.str(), [](std::istream& is) { var_opt_test_union::deserialize(is, test_type_serde(), alloc(0)); });
+  }
+  // a consistent warmup header with h = n = 2^24 and no weights or items in the stream
+  var_opt_test_sketch sketch(10, var_opt_test_sketch::DEFAULT_RESIZE_FACTOR, 0);
+  for (int i = 0; i < 5; ++i) sketch.update(i, 1.0 + i);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s, test_type_serde());
+  std::string image = s.str().substr(0, 24);
+  const uint32_t k = 1 << 30;
+  const uint64_t n = 1 << 24;
+  const uint32_t h = 1 << 24;
+  std::memcpy(&image[4], &k, sizeof(k));
+  std::memcpy(&image[8], &n, sizeof(n));
+  std::memcpy(&image[16], &h, sizeof(h));
+  test_allocator_limit limit(64LL << 20);
+  std::istringstream is(image, std::ios::in | std::ios::binary);
+  REQUIRE_THROWS(var_opt_test_sketch::deserialize(is, test_type_serde(), alloc(0)));
+  REQUIRE(test_allocator_rejected == 0);
 }
 
 }

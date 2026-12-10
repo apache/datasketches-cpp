@@ -160,12 +160,15 @@ compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, A
   if (has_entries) {
     const auto num_entries = read<uint32_t>(is);
     read<uint32_t>(is); // unused
+    // num_entries is not trusted until the entries arrive: grow the keys and entries as they do
+    std::vector<uint64_t, AllocU64> keys(allocator);
+    read_in_chunks(is, keys, num_entries);
+    if (!is.good()) throw std::runtime_error("error reading from std::istream");
     entries.reserve(num_entries);
-    std::vector<uint64_t, AllocU64> keys(num_entries, 0, allocator);
-    read(is, keys.data(), num_entries * sizeof(uint64_t));
     for (size_t i = 0; i < num_entries; ++i) {
       Array summary(num_values, 0, allocator);
       read(is, summary.data(), num_values * sizeof(typename Array::value_type));
+      if (!is.good()) throw std::runtime_error("error reading from std::istream");
       entries.emplace_back(keys[i], std::move(summary));
     }
   }

@@ -29,6 +29,7 @@
 #include <random>
 #include <chrono>
 #include <thread>
+#include <vector>
 
 /// DataSketches namespace
 namespace datasketches {
@@ -116,6 +117,63 @@ static inline T read_big_endian(std::istream& is) {
   T value;
   is.read(reinterpret_cast<char*>(&value), sizeof(T));
   return byteswap(value);
+}
+
+// A stream cannot say how many bytes remain, so a size or count read from a stream is not trusted
+// before the data it describes has arrived. These helpers read that data in chunks and grow the storage
+// as it arrives, so that a count the stream does not hold cannot cause a large allocation.
+
+// the number of items of type T read from a stream at a time (about 64 KB)
+template<typename T>
+constexpr size_t stream_chunk_items() {
+  return sizeof(T) >= 65536 ? 1 : 65536 / sizeof(T);
+}
+
+// Appends num items of a trivially copyable type T, read from the stream, to a container such as
+// std::vector or std::basic_string, growing it as the data arrives. It stops at the first failed read,
+// so the caller must check the stream afterwards.
+template<typename Container>
+void read_in_chunks(std::istream& is, Container& container, size_t num,
+    const typename Container::value_type& fill = typename Container::value_type()) {
+  using T = typename Container::value_type;
+  const size_t max_chunk = stream_chunk_items<T>();
+  while (num > 0 && is.good()) {
+    const size_t chunk = num < max_chunk ? num : max_chunk;
+    const size_t old_size = container.size();
+    container.resize(old_size + chunk, fill);
+    is.read(reinterpret_cast<char*>(&container[old_size]), chunk * sizeof(T));
+    num -= chunk;
+  }
+}
+
+// Appends num items, deserialized from the stream with the given SerDe, to a std::vector,
+// growing it as the data arrives. It stops at the first chunk after which the stream has failed,
+// since a SerDe need not throw on a failed read, so the caller must check the stream afterwards.
+template<typename T, typename A, typename SerDe>
+void deserialize_in_chunks(std::istream& is, const SerDe& sd, std::vector<T, A>& items, size_t num) {
+  if (num == 0) return;
+  const size_t max_chunk = stream_chunk_items<T>() < num ? stream_chunk_items<T>() : num;
+  A alloc(items.get_allocator());
+  T* chunk_items = alloc.allocate(max_chunk);
+  try {
+    while (num > 0 && is.good()) {
+      const size_t chunk = num < max_chunk ? num : max_chunk;
+      // serde::deserialize constructs the items in allocated storage, or none of them if it throws
+      sd.deserialize(is, chunk_items, static_cast<unsigned>(chunk));
+      try {
+        for (size_t i = 0; i < chunk; ++i) items.push_back(std::move(chunk_items[i]));
+      } catch (...) {
+        for (size_t i = 0; i < chunk; ++i) chunk_items[i].~T();
+        throw;
+      }
+      for (size_t i = 0; i < chunk; ++i) chunk_items[i].~T();
+      num -= chunk;
+    }
+  } catch (...) {
+    alloc.deallocate(chunk_items, max_chunk);
+    throw;
+  }
+  alloc.deallocate(chunk_items, max_chunk);
 }
 
 // wrapper for iterators to implement operator-> returning temporary value

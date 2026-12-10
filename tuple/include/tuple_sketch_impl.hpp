@@ -522,10 +522,11 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(std::istream&
   A alloc(allocator);
   std::vector<Entry, AllocEntry> entries(alloc);
   if (!is_empty) {
-    entries.reserve(num_entries);
+    // num_entries is not trusted until the entries arrive: grow the entries as they do, and stop at a failed read
     std::unique_ptr<S, deleter_of_summaries> summary(alloc.allocate(1), deleter_of_summaries(1, false, allocator));
     for (size_t i = 0; i < num_entries; ++i) {
       const auto key = read<uint64_t>(is);
+      if (!is.good()) throw std::runtime_error("error reading from std::istream");
       sd.deserialize(is, summary.get(), 1);
       entries.emplace_back(key, std::move(*summary));
       (*summary).~S();

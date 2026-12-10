@@ -263,11 +263,10 @@ void default_array_of_strings_serde<Allocator>::deserialize(
       for (uint8_t j = 0; j < num_nodes; ++j) {
         const uint32_t length = read<uint32_t>(is);
         if (!is) { failure = true; break; }
-        std::string value(length, '\0');
-        if (length != 0) {
-          is.read(&value[0], length);
-          if (!is) { failure = true; break; }
-        }
+        // the length is not trusted until the bytes have arrived
+        std::string value;
+        read_in_chunks(is, value, length);
+        if (!is) { failure = true; break; }
         array[j] = std::move(value);
         item_bytes += sizeof(length) + length;
       }

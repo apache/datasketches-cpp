@@ -25,6 +25,7 @@
 
 #include <kll_sketch.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -438,6 +439,18 @@ TEST_CASE("kll sketch allocation: converting constructor that rejects the order 
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+
+TEST_CASE("kll sketch: stream reader allocates as the data arrives", "[kll_sketch]") {
+  using kll_test_sketch = kll_sketch<double, std::less<double>, test_allocator<double>>;
+  kll_test_sketch sketch(200, std::less<double>(), test_allocator<double>(0));
+  for (int i = 0; i < 10000; ++i) sketch.update(i);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s);
+  check_stream_counts(s.str(), [](std::istream& is) {
+    kll_test_sketch::deserialize(is, serde<double>(), std::less<double>(), test_allocator<double>(0));
+  });
 }
 
 } /* namespace datasketches */

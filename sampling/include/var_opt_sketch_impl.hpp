@@ -595,42 +595,65 @@ var_opt_sketch<T, A> var_opt_sketch<T, A>::deserialize(std::istream& is, const S
     }
   }
 
-  // read the first h weights, fill remainder with -1.0
+  // h and r are not trusted until the data they describe arrives: read the weights, marks and items
+  // into vectors that grow as they do, and only then allocate the arrays of array_size
+  std::vector<double, AllocDouble> h_weights(allocator);
+  read_in_chunks(is, h_weights, h);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  for (size_t i = 0; i < h; ++i) {
+    if (!(h_weights[i] > 0.0)) {
+      throw std::invalid_argument("Possible corruption: Non-positive weight when deserializing: " + std::to_string(h_weights[i]));
+    }
+  }
+  // the first h marks as packed bytes iff we have a gadget
+  std::vector<uint8_t, AllocU8<A>> mark_bytes(allocator);
+  if (is_gadget) {
+    read_in_chunks(is, mark_bytes, (static_cast<size_t>(h) + 7) / 8);
+    if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  }
+  // the sample items. Either h or r may be 0
+  std::vector<T, A> h_items(allocator);
+  deserialize_in_chunks(is, sd, h_items, h);
+  std::vector<T, A> r_items(allocator);
+  deserialize_in_chunks(is, sd, r_items, r);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+
+  // weights: the first h, then -1.0
   std::unique_ptr<double, weights_deleter> weights(AllocDouble(allocator).allocate(array_size),
       weights_deleter(array_size, allocator));
   double* wts = weights.get(); // to avoid lots of .get() calls -- do not delete
-  read(is, wts, h * sizeof(double));
-  for (size_t i = 0; i < h; ++i) {
-    if (!(wts[i] > 0.0)) {
-      throw std::invalid_argument("Possible corruption: Non-positive weight when deserializing: " + std::to_string(wts[i]));
-    }
-  }
+  std::copy(h_weights.begin(), h_weights.end(), wts);
   std::fill(wts + h, wts + array_size, -1.0);
 
-  // read the first h_ marks as packed bytes iff we have a gadget
   uint32_t num_marks_in_h = 0;
   std::unique_ptr<bool, marks_deleter> marks(nullptr, marks_deleter(array_size, allocator));
   if (is_gadget) {
     marks = std::unique_ptr<bool, marks_deleter>(AllocBool(allocator).allocate(array_size), marks_deleter(array_size, allocator));
-    uint8_t val = 0;
     for (uint32_t i = 0; i < h; ++i) {
-      if ((i & 0x7) == 0x0) { // should trigger on first iteration
-        val = read<uint8_t>(is);
-      }
-      marks.get()[i] = ((val >> (i & 0x7)) & 0x1) == 1;
+      marks.get()[i] = ((mark_bytes[i >> 3] >> (i & 0x7)) & 0x1) == 1;
       num_marks_in_h += (marks.get()[i] ? 1 : 0);
     }
   }
 
-  // read the sample items, skipping the gap. Either h or r may be 0
+  // move the items into place, skipping the gap
   items_deleter deleter(array_size, allocator);
   std::unique_ptr<T, items_deleter> items(A(allocator).allocate(array_size), deleter);
-
-  sd.deserialize(is, items.get(), h); // aka &data_[0]
-  items.get_deleter().set_h(h); // serde didn't throw, so the items are now valid
-
-  sd.deserialize(is, &(items.get()[h + 1]), r);
-  items.get_deleter().set_r(r); // serde didn't throw, so the items are now valid
+  uint32_t i = 0;
+  try {
+    for (; i < h; ++i) new (items.get() + i) T(std::move(h_items[i]));
+  } catch (...) {
+    items.get_deleter().set_h(i);
+    throw;
+  }
+  items.get_deleter().set_h(h);
+  i = 0;
+  try {
+    for (; i < r; ++i) new (items.get() + h + 1 + i) T(std::move(r_items[i]));
+  } catch (...) {
+    items.get_deleter().set_r(i);
+    throw;
+  }
+  items.get_deleter().set_r(r);
 
   if (!is.good())
     throw std::runtime_error("error reading from std::istream"); 

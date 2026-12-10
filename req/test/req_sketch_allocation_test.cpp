@@ -28,6 +28,7 @@
 
 #include <req_sketch.hpp>
 #include <test_allocator.hpp>
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -722,5 +723,14 @@ TEST_CASE("req compactor allocation: deserializing an empty compactor allocates 
   REQUIRE(from_stream.get_num_items() == 0);
 }
 
+TEST_CASE("req sketch: stream reader allocates as the data arrives", "[req_sketch]") {
+  req_double_test_sketch sketch(12, true, std::less<double>(), test_allocator<double>(0));
+  for (int i = 0; i < 10000; ++i) sketch.update(i);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  sketch.serialize(s);
+  check_stream_counts(s.str(), [](std::istream& is) {
+    req_double_test_sketch::deserialize(is, serde<double>(), std::less<double>(), test_allocator<double>(0));
+  }, 128);
+}
 
 } /* namespace datasketches */

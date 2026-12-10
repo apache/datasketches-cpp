@@ -377,24 +377,23 @@ frequent_items_sketch<T, W, H, E, A> frequent_items_sketch<T, W, H, E, A>::deser
   const auto total_weight = read<W>(is);
   const auto offset = read<W>(is);
   check_total_weight(total_weight);
-  frequent_items_sketch sketch(lg_max_size, start_lg_size(lg_cur_size, num_items), equal, allocator);
-  {
-    // batch deserialization with intermediate array of items and weights
-    using AllocW = typename std::allocator_traits<A>::template rebind_alloc<W>;
-    std::vector<W, AllocW> weights(num_items, 0, allocator);
-    read(is, weights.data(), sizeof(W) * num_items);
-    if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
-    check_weights(weights.data(), num_items, total_weight);
-    A alloc(allocator);
-    std::unique_ptr<T, items_deleter> items(alloc.allocate(num_items), items_deleter(num_items, false, alloc));
-    sd.deserialize(is, items.get(), num_items);
-    items.get_deleter().set_destroy(true); // serde did not throw, so the items must be constructed
-    for (uint32_t i = 0; i < num_items; i++) {
-      sketch.update(std::move(items.get()[i]), weights[i]);
-    }
-    sketch.total_weight = total_weight;
-    sketch.offset = offset;
+  const uint8_t start_lg = start_lg_size(lg_cur_size, num_items);
+  // num_items is not trusted until the weights and items arrive:
+  // read them into vectors that grow as they do, and only then build the map
+  using AllocW = typename std::allocator_traits<A>::template rebind_alloc<W>;
+  std::vector<W, AllocW> weights(allocator);
+  read_in_chunks(is, weights, num_items);
+  if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
+  check_weights(weights.data(), num_items, total_weight);
+  std::vector<T, A> items(allocator);
+  deserialize_in_chunks(is, sd, items, num_items);
+  if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
+  frequent_items_sketch sketch(lg_max_size, start_lg, equal, allocator);
+  for (uint32_t i = 0; i < num_items; i++) {
+    sketch.update(std::move(items[i]), weights[i]);
   }
+  sketch.total_weight = total_weight;
+  sketch.offset = offset;
   if (!is.good()) { throw std::runtime_error("error reading from std::istream"); } 
   return sketch;
 }
