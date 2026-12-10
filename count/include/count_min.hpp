@@ -426,6 +426,7 @@ private:
    * @param family_id
    */
   static void check_header_validity(uint8_t preamble_longs, uint8_t serial_version, uint8_t family_id);
+  static void check_parameters(uint8_t num_hashes, uint32_t num_buckets, uint8_t serial_version);
 
   /*
    * Compute the hash locations for an input item
