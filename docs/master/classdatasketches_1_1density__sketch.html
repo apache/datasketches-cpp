@@ -103,7 +103,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a31fa76458d81a17dbebfcb828e531f14" id="r_a31fa76458d81a17dbebfcb828e531f14"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31fa76458d81a17dbebfcb828e531f14">get_num_retained</a> () const</td></tr>
 <tr class="memdesc:a31fa76458d81a17dbebfcb828e531f14"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the number of retained points in the sketch.  <br /></td></tr>
 <tr class="memitem:ae95a04b1d7dccb3d9b3f3c3d087aa8e6" id="r_ae95a04b1d7dccb3d9b3f3c3d087aa8e6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae95a04b1d7dccb3d9b3f3c3d087aa8e6">is_estimation_mode</a> () const</td></tr>
-<tr class="memdesc:ae95a04b1d7dccb3d9b3f3c3d087aa8e6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if this sketch is in estimation mode.  <br /></td></tr>
+<tr class="memdesc:ae95a04b1d7dccb3d9b3f3c3d087aa8e6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if this sketch is in estimation mode, that is, if it has discarded points in a compaction.  <br /></td></tr>
 <tr class="memitem:a5e26f9aae4a59c1345549f9ce512d253" id="r_a5e26f9aae4a59c1345549f9ce512d253"><td class="memTemplParams" colspan="2">template&lt;typename FwdVector&gt; </td></tr>
 <tr class="memitem:a5e26f9aae4a59c1345549f9ce512d253 template"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e26f9aae4a59c1345549f9ce512d253">update</a> (FwdVector &amp;&amp;point)</td></tr>
 <tr class="memdesc:a5e26f9aae4a59c1345549f9ce512d253"><td class="mdescLeft">&#160;</td><td class="mdescRight">Updates this sketch with a given point.  <br /></td></tr>
@@ -311,7 +311,7 @@ template&lt;typename T, typename K, typename A&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p>Returns true if this sketch is in estimation mode. </p>
+<p>Returns true if this sketch is in estimation mode, that is, if it has discarded points in a compaction. </p>
 <dl class="section return"><dt>Returns</dt><dd>estimation mode flag </dd></dl>
 
 </div>

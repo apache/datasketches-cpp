@@ -646,119 +646,128 @@ $(function() {
 <div class="line"><a id="l00566" name="l00566"></a><span class="lineno">  566</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S&gt;</div>
 <div class="line"><a id="l00567" name="l00567"></a><span class="lineno">  567</span><span class="keyword">auto</span> req_compactor&lt;T, C, A&gt;::deserialize_items(std::istream&amp; is, <span class="keyword">const</span> S&amp; serde, <span class="keyword">const</span> A&amp; allocator, uint32_t num)</div>
 <div class="line"><a id="l00568" name="l00568"></a><span class="lineno">  568</span>-&gt; std::unique_ptr&lt;T, items_deleter&gt; {</div>
-<div class="line"><a id="l00569" name="l00569"></a><span class="lineno">  569</span>  A alloc(allocator);</div>
-<div class="line"><a id="l00570" name="l00570"></a><span class="lineno">  570</span>  <span class="comment">// an empty compactor has no storage</span></div>
-<div class="line"><a id="l00571" name="l00571"></a><span class="lineno">  571</span>  std::unique_ptr&lt;T, items_deleter&gt; items(num &gt; 0 ? alloc.allocate(num) : <span class="keyword">nullptr</span>, items_deleter(allocator, <span class="keyword">false</span>, num));</div>
-<div class="line"><a id="l00572" name="l00572"></a><span class="lineno">  572</span>  <span class="keywordflow">if</span> (num &gt; 0) serde.deserialize(is, items.get(), num);</div>
-<div class="line"><a id="l00573" name="l00573"></a><span class="lineno">  573</span>  <span class="comment">// serde did not throw, enable destructors</span></div>
-<div class="line"><a id="l00574" name="l00574"></a><span class="lineno">  574</span>  items.get_deleter().set_destroy(<span class="keyword">true</span>);</div>
-<div class="line"><a id="l00575" name="l00575"></a><span class="lineno">  575</span>  <span class="keywordflow">if</span> (!is.good()) <span class="keywordflow">throw</span> std::runtime_error(<span class="stringliteral">&quot;error reading from std::istream&quot;</span>);</div>
-<div class="line"><a id="l00576" name="l00576"></a><span class="lineno">  576</span>  <span class="keywordflow">return</span> items;</div>
-<div class="line"><a id="l00577" name="l00577"></a><span class="lineno">  577</span>}</div>
-<div class="line"><a id="l00578" name="l00578"></a><span class="lineno">  578</span> </div>
-<div class="line"><a id="l00579" name="l00579"></a><span class="lineno">  579</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00580" name="l00580"></a><span class="lineno">  580</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S&gt;</div>
-<div class="line"><a id="l00581" name="l00581"></a><span class="lineno">  581</span>std::pair&lt;req_compactor&lt;T, C, A&gt;, <span class="keywordtype">size_t</span>&gt; req_compactor&lt;T, C, A&gt;::deserialize(<span class="keyword">const</span> <span class="keywordtype">void</span>* bytes, <span class="keywordtype">size_t</span> size,</div>
-<div class="line"><a id="l00582" name="l00582"></a><span class="lineno">  582</span>    <span class="keyword">const</span> S&amp; serde, <span class="keyword">const</span> C&amp; comparator, <span class="keyword">const</span> A&amp; allocator, <span class="keywordtype">bool</span> sorted, <span class="keywordtype">bool</span> hra, uint16_t k, uint8_t level) {</div>
-<div class="line"><a id="l00583" name="l00583"></a><span class="lineno">  583</span>  ensure_minimum_memory(size, <span class="keyword">sizeof</span>(state_) + <span class="keyword">sizeof</span>(section_size_raw_) + <span class="keyword">sizeof</span>(lg_weight_) + <span class="keyword">sizeof</span>(num_sections_)</div>
-<div class="line"><a id="l00584" name="l00584"></a><span class="lineno">  584</span>      + <span class="keyword">sizeof</span>(uint16_t) + <span class="keyword">sizeof</span>(num_items_));</div>
-<div class="line"><a id="l00585" name="l00585"></a><span class="lineno">  585</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes);</div>
-<div class="line"><a id="l00586" name="l00586"></a><span class="lineno">  586</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* end_ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes) + size;</div>
+<div class="line"><a id="l00569" name="l00569"></a><span class="lineno">  569</span>  <span class="comment">// num is not trusted until the items arrive: read them into a vector that grows as they do,</span></div>
+<div class="line"><a id="l00570" name="l00570"></a><span class="lineno">  570</span>  <span class="comment">// then move them into storage of the exact size</span></div>
+<div class="line"><a id="l00571" name="l00571"></a><span class="lineno">  571</span>  std::vector&lt;T, A&gt; read_items(allocator);</div>
+<div class="line"><a id="l00572" name="l00572"></a><span class="lineno">  572</span>  deserialize_in_chunks(is, serde, read_items, num);</div>
+<div class="line"><a id="l00573" name="l00573"></a><span class="lineno">  573</span>  <span class="keywordflow">if</span> (!is.good()) <span class="keywordflow">throw</span> std::runtime_error(<span class="stringliteral">&quot;error reading from std::istream&quot;</span>);</div>
+<div class="line"><a id="l00574" name="l00574"></a><span class="lineno">  574</span>  A alloc(allocator);</div>
+<div class="line"><a id="l00575" name="l00575"></a><span class="lineno">  575</span>  <span class="comment">// an empty compactor has no storage</span></div>
+<div class="line"><a id="l00576" name="l00576"></a><span class="lineno">  576</span>  std::unique_ptr&lt;T, items_deleter&gt; items(num &gt; 0 ? alloc.allocate(num) : <span class="keyword">nullptr</span>, items_deleter(allocator, <span class="keyword">false</span>, num));</div>
+<div class="line"><a id="l00577" name="l00577"></a><span class="lineno">  577</span>  uint32_t i = 0;</div>
+<div class="line"><a id="l00578" name="l00578"></a><span class="lineno">  578</span>  <span class="keywordflow">try</span> {</div>
+<div class="line"><a id="l00579" name="l00579"></a><span class="lineno">  579</span>    <span class="keywordflow">for</span> (; i &lt; num; ++i) <span class="keyword">new</span> (items.get() + i) T(std::move(read_items[i]));</div>
+<div class="line"><a id="l00580" name="l00580"></a><span class="lineno">  580</span>  } <span class="keywordflow">catch</span> (...) {</div>
+<div class="line"><a id="l00581" name="l00581"></a><span class="lineno">  581</span>    <span class="keywordflow">for</span> (uint32_t j = 0; j &lt; i; ++j) items.get()[j].~T();</div>
+<div class="line"><a id="l00582" name="l00582"></a><span class="lineno">  582</span>    <span class="keywordflow">throw</span>;</div>
+<div class="line"><a id="l00583" name="l00583"></a><span class="lineno">  583</span>  }</div>
+<div class="line"><a id="l00584" name="l00584"></a><span class="lineno">  584</span>  items.get_deleter().set_destroy(<span class="keyword">true</span>);</div>
+<div class="line"><a id="l00585" name="l00585"></a><span class="lineno">  585</span>  <span class="keywordflow">return</span> items;</div>
+<div class="line"><a id="l00586" name="l00586"></a><span class="lineno">  586</span>}</div>
 <div class="line"><a id="l00587" name="l00587"></a><span class="lineno">  587</span> </div>
-<div class="line"><a id="l00588" name="l00588"></a><span class="lineno">  588</span>  uint64_t state;</div>
-<div class="line"><a id="l00589" name="l00589"></a><span class="lineno">  589</span>  ptr += copy_from_mem(ptr, state);</div>
-<div class="line"><a id="l00590" name="l00590"></a><span class="lineno">  590</span>  <span class="keywordtype">float</span> section_size_raw;</div>
-<div class="line"><a id="l00591" name="l00591"></a><span class="lineno">  591</span>  ptr += copy_from_mem(ptr, section_size_raw);</div>
-<div class="line"><a id="l00592" name="l00592"></a><span class="lineno">  592</span>  uint8_t lg_weight;</div>
-<div class="line"><a id="l00593" name="l00593"></a><span class="lineno">  593</span>  ptr += copy_from_mem(ptr, lg_weight);</div>
-<div class="line"><a id="l00594" name="l00594"></a><span class="lineno">  594</span>  uint8_t num_sections;</div>
-<div class="line"><a id="l00595" name="l00595"></a><span class="lineno">  595</span>  ptr += copy_from_mem(ptr, num_sections);</div>
-<div class="line"><a id="l00596" name="l00596"></a><span class="lineno">  596</span>  ptr += 2; <span class="comment">// padding</span></div>
-<div class="line"><a id="l00597" name="l00597"></a><span class="lineno">  597</span>  uint32_t num_items;</div>
-<div class="line"><a id="l00598" name="l00598"></a><span class="lineno">  598</span>  ptr += copy_from_mem(ptr, num_items);</div>
-<div class="line"><a id="l00599" name="l00599"></a><span class="lineno">  599</span>  check_header(k, level, lg_weight, section_size_raw, num_sections);</div>
-<div class="line"><a id="l00600" name="l00600"></a><span class="lineno">  600</span>  <span class="keyword">auto</span> pair = deserialize_items(ptr, end_ptr - ptr, serde, allocator, num_items);</div>
-<div class="line"><a id="l00601" name="l00601"></a><span class="lineno">  601</span>  ptr += pair.second;</div>
-<div class="line"><a id="l00602" name="l00602"></a><span class="lineno">  602</span>  <span class="keywordflow">return</span> std::pair&lt;req_compactor, size_t&gt;(</div>
-<div class="line"><a id="l00603" name="l00603"></a><span class="lineno">  603</span>      req_compactor(hra, lg_weight, sorted, section_size_raw, num_sections, state, std::move(pair.first), num_items,</div>
-<div class="line"><a id="l00604" name="l00604"></a><span class="lineno">  604</span>          comparator, allocator),</div>
-<div class="line"><a id="l00605" name="l00605"></a><span class="lineno">  605</span>      ptr - <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes)</div>
-<div class="line"><a id="l00606" name="l00606"></a><span class="lineno">  606</span>  );</div>
-<div class="line"><a id="l00607" name="l00607"></a><span class="lineno">  607</span>}</div>
-<div class="line"><a id="l00608" name="l00608"></a><span class="lineno">  608</span> </div>
-<div class="line"><a id="l00609" name="l00609"></a><span class="lineno">  609</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00610" name="l00610"></a><span class="lineno">  610</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S&gt;</div>
-<div class="line"><a id="l00611" name="l00611"></a><span class="lineno">  611</span>std::pair&lt;req_compactor&lt;T, C, A&gt;, <span class="keywordtype">size_t</span>&gt; req_compactor&lt;T, C, A&gt;::deserialize(<span class="keyword">const</span> <span class="keywordtype">void</span>* bytes, <span class="keywordtype">size_t</span> size,</div>
-<div class="line"><a id="l00612" name="l00612"></a><span class="lineno">  612</span>    <span class="keyword">const</span> S&amp; serde, <span class="keyword">const</span> C&amp; comparator, <span class="keyword">const</span> A&amp; allocator, <span class="keywordtype">bool</span> sorted, uint16_t k, uint8_t num_items, <span class="keywordtype">bool</span> hra) {</div>
-<div class="line"><a id="l00613" name="l00613"></a><span class="lineno">  613</span>  <span class="keyword">auto</span> pair = deserialize_items(bytes, size, serde, allocator, num_items);</div>
-<div class="line"><a id="l00614" name="l00614"></a><span class="lineno">  614</span>  <span class="keywordflow">return</span> std::pair&lt;req_compactor, size_t&gt;(</div>
-<div class="line"><a id="l00615" name="l00615"></a><span class="lineno">  615</span>      req_compactor(hra, 0, sorted, k, req_constants::INIT_NUM_SECTIONS, 0, std::move(pair.first), num_items,</div>
-<div class="line"><a id="l00616" name="l00616"></a><span class="lineno">  616</span>          comparator, allocator),</div>
-<div class="line"><a id="l00617" name="l00617"></a><span class="lineno">  617</span>      pair.second</div>
-<div class="line"><a id="l00618" name="l00618"></a><span class="lineno">  618</span>  );</div>
-<div class="line"><a id="l00619" name="l00619"></a><span class="lineno">  619</span>}</div>
-<div class="line"><a id="l00620" name="l00620"></a><span class="lineno">  620</span> </div>
-<div class="line"><a id="l00621" name="l00621"></a><span class="lineno">  621</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00622" name="l00622"></a><span class="lineno">  622</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S&gt;</div>
-<div class="line"><a id="l00623" name="l00623"></a><span class="lineno">  623</span><span class="keyword">auto</span> req_compactor&lt;T, C, A&gt;::deserialize_items(<span class="keyword">const</span> <span class="keywordtype">void</span>* bytes, <span class="keywordtype">size_t</span> size, <span class="keyword">const</span> S&amp; serde, <span class="keyword">const</span> A&amp; allocator, uint32_t num)</div>
-<div class="line"><a id="l00624" name="l00624"></a><span class="lineno">  624</span>-&gt; std::pair&lt;std::unique_ptr&lt;T, items_deleter&gt;, <span class="keywordtype">size_t</span>&gt; {</div>
-<div class="line"><a id="l00625" name="l00625"></a><span class="lineno">  625</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes);</div>
-<div class="line"><a id="l00626" name="l00626"></a><span class="lineno">  626</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* end_ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes) + size;</div>
-<div class="line"><a id="l00627" name="l00627"></a><span class="lineno">  627</span>  A alloc(allocator);</div>
-<div class="line"><a id="l00628" name="l00628"></a><span class="lineno">  628</span>  <span class="comment">// an empty compactor has no storage</span></div>
-<div class="line"><a id="l00629" name="l00629"></a><span class="lineno">  629</span>  std::unique_ptr&lt;T, items_deleter&gt; items(num &gt; 0 ? alloc.allocate(num) : <span class="keyword">nullptr</span>, items_deleter(allocator, <span class="keyword">false</span>, num));</div>
-<div class="line"><a id="l00630" name="l00630"></a><span class="lineno">  630</span>  <span class="keywordflow">if</span> (num &gt; 0) ptr += serde.deserialize(ptr, end_ptr - ptr, items.get(), num);</div>
-<div class="line"><a id="l00631" name="l00631"></a><span class="lineno">  631</span>  <span class="comment">// serde did not throw, enable destructors</span></div>
-<div class="line"><a id="l00632" name="l00632"></a><span class="lineno">  632</span>  items.get_deleter().set_destroy(<span class="keyword">true</span>);</div>
-<div class="line"><a id="l00633" name="l00633"></a><span class="lineno">  633</span>  <span class="keywordflow">return</span> std::pair&lt;std::unique_ptr&lt;T, items_deleter&gt;, <span class="keywordtype">size_t</span>&gt;(</div>
-<div class="line"><a id="l00634" name="l00634"></a><span class="lineno">  634</span>      std::move(items),</div>
-<div class="line"><a id="l00635" name="l00635"></a><span class="lineno">  635</span>      ptr - <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes)</div>
-<div class="line"><a id="l00636" name="l00636"></a><span class="lineno">  636</span>  );</div>
-<div class="line"><a id="l00637" name="l00637"></a><span class="lineno">  637</span>}</div>
-<div class="line"><a id="l00638" name="l00638"></a><span class="lineno">  638</span> </div>
-<div class="line"><a id="l00639" name="l00639"></a><span class="lineno">  639</span> </div>
-<div class="line"><a id="l00640" name="l00640"></a><span class="lineno">  640</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00641" name="l00641"></a><span class="lineno">  641</span>req_compactor&lt;T, C, A&gt;::req_compactor(<span class="keywordtype">bool</span> hra, uint8_t lg_weight, <span class="keywordtype">bool</span> sorted, <span class="keywordtype">float</span> section_size_raw, uint8_t num_sections,</div>
-<div class="line"><a id="l00642" name="l00642"></a><span class="lineno">  642</span>    uint64_t state, std::unique_ptr&lt;T, items_deleter&gt; items, uint32_t num_items, <span class="keyword">const</span> C&amp; comparator, <span class="keyword">const</span> A&amp; allocator):</div>
-<div class="line"><a id="l00643" name="l00643"></a><span class="lineno">  643</span>comparator_(comparator),</div>
-<div class="line"><a id="l00644" name="l00644"></a><span class="lineno">  644</span>allocator_(allocator),</div>
-<div class="line"><a id="l00645" name="l00645"></a><span class="lineno">  645</span>lg_weight_(lg_weight),</div>
-<div class="line"><a id="l00646" name="l00646"></a><span class="lineno">  646</span>hra_(hra),</div>
-<div class="line"><a id="l00647" name="l00647"></a><span class="lineno">  647</span>coin_(random_utils::random_bit()),</div>
-<div class="line"><a id="l00648" name="l00648"></a><span class="lineno">  648</span>sorted_(sorted),</div>
-<div class="line"><a id="l00649" name="l00649"></a><span class="lineno">  649</span>section_size_raw_(section_size_raw),</div>
-<div class="line"><a id="l00650" name="l00650"></a><span class="lineno">  650</span>section_size_(nearest_even(section_size_raw)),</div>
-<div class="line"><a id="l00651" name="l00651"></a><span class="lineno">  651</span>num_sections_(num_sections),</div>
-<div class="line"><a id="l00652" name="l00652"></a><span class="lineno">  652</span>state_(state),</div>
-<div class="line"><a id="l00653" name="l00653"></a><span class="lineno">  653</span>num_items_(num_items),</div>
-<div class="line"><a id="l00654" name="l00654"></a><span class="lineno">  654</span>capacity_(num_items),</div>
-<div class="line"><a id="l00655" name="l00655"></a><span class="lineno">  655</span>items_(items.release())</div>
-<div class="line"><a id="l00656" name="l00656"></a><span class="lineno">  656</span>{}</div>
-<div class="line"><a id="l00657" name="l00657"></a><span class="lineno">  657</span> </div>
-<div class="line"><a id="l00658" name="l00658"></a><span class="lineno">  658</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00659" name="l00659"></a><span class="lineno">  659</span><span class="keyword">class </span>req_compactor&lt;T, C, A&gt;::items_deleter {</div>
-<div class="line"><a id="l00660" name="l00660"></a><span class="lineno">  660</span>  <span class="keyword">public</span>:</div>
-<div class="line"><a id="l00661" name="l00661"></a><span class="lineno">  661</span>  items_deleter(<span class="keyword">const</span> A&amp; allocator, <span class="keywordtype">bool</span> destroy, <span class="keywordtype">size_t</span> num): allocator_(allocator), destroy_(destroy), num_(num) {}</div>
-<div class="line"><a id="l00662" name="l00662"></a><span class="lineno">  662</span>  <span class="keywordtype">void</span> operator() (T* ptr) {</div>
-<div class="line"><a id="l00663" name="l00663"></a><span class="lineno">  663</span>    <span class="keywordflow">if</span> (ptr != <span class="keyword">nullptr</span>) {</div>
-<div class="line"><a id="l00664" name="l00664"></a><span class="lineno">  664</span>      <span class="keywordflow">if</span> (destroy_) {</div>
-<div class="line"><a id="l00665" name="l00665"></a><span class="lineno">  665</span>        <span class="keywordflow">for</span> (<span class="keywordtype">size_t</span> i = 0; i &lt; num_; ++i) {</div>
-<div class="line"><a id="l00666" name="l00666"></a><span class="lineno">  666</span>          ptr[i].~T();</div>
-<div class="line"><a id="l00667" name="l00667"></a><span class="lineno">  667</span>        }</div>
-<div class="line"><a id="l00668" name="l00668"></a><span class="lineno">  668</span>      }</div>
-<div class="line"><a id="l00669" name="l00669"></a><span class="lineno">  669</span>      allocator_.deallocate(ptr, num_);</div>
-<div class="line"><a id="l00670" name="l00670"></a><span class="lineno">  670</span>    }</div>
-<div class="line"><a id="l00671" name="l00671"></a><span class="lineno">  671</span>  }</div>
-<div class="line"><a id="l00672" name="l00672"></a><span class="lineno">  672</span>  <span class="keywordtype">void</span> set_destroy(<span class="keywordtype">bool</span> destroy) { destroy_ = destroy; }</div>
-<div class="line"><a id="l00673" name="l00673"></a><span class="lineno">  673</span>  <span class="keyword">private</span>:</div>
-<div class="line"><a id="l00674" name="l00674"></a><span class="lineno">  674</span>  A allocator_;</div>
-<div class="line"><a id="l00675" name="l00675"></a><span class="lineno">  675</span>  <span class="keywordtype">bool</span> destroy_;</div>
-<div class="line"><a id="l00676" name="l00676"></a><span class="lineno">  676</span>  <span class="keywordtype">size_t</span> num_;</div>
-<div class="line"><a id="l00677" name="l00677"></a><span class="lineno">  677</span>};</div>
-<div class="line"><a id="l00678" name="l00678"></a><span class="lineno">  678</span> </div>
-<div class="line"><a id="l00679" name="l00679"></a><span class="lineno">  679</span>} <span class="comment">/* namespace datasketches */</span></div>
-<div class="line"><a id="l00680" name="l00680"></a><span class="lineno">  680</span> </div>
-<div class="line"><a id="l00681" name="l00681"></a><span class="lineno">  681</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00588" name="l00588"></a><span class="lineno">  588</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00589" name="l00589"></a><span class="lineno">  589</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S&gt;</div>
+<div class="line"><a id="l00590" name="l00590"></a><span class="lineno">  590</span>std::pair&lt;req_compactor&lt;T, C, A&gt;, <span class="keywordtype">size_t</span>&gt; req_compactor&lt;T, C, A&gt;::deserialize(<span class="keyword">const</span> <span class="keywordtype">void</span>* bytes, <span class="keywordtype">size_t</span> size,</div>
+<div class="line"><a id="l00591" name="l00591"></a><span class="lineno">  591</span>    <span class="keyword">const</span> S&amp; serde, <span class="keyword">const</span> C&amp; comparator, <span class="keyword">const</span> A&amp; allocator, <span class="keywordtype">bool</span> sorted, <span class="keywordtype">bool</span> hra, uint16_t k, uint8_t level) {</div>
+<div class="line"><a id="l00592" name="l00592"></a><span class="lineno">  592</span>  ensure_minimum_memory(size, <span class="keyword">sizeof</span>(state_) + <span class="keyword">sizeof</span>(section_size_raw_) + <span class="keyword">sizeof</span>(lg_weight_) + <span class="keyword">sizeof</span>(num_sections_)</div>
+<div class="line"><a id="l00593" name="l00593"></a><span class="lineno">  593</span>      + <span class="keyword">sizeof</span>(uint16_t) + <span class="keyword">sizeof</span>(num_items_));</div>
+<div class="line"><a id="l00594" name="l00594"></a><span class="lineno">  594</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes);</div>
+<div class="line"><a id="l00595" name="l00595"></a><span class="lineno">  595</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* end_ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes) + size;</div>
+<div class="line"><a id="l00596" name="l00596"></a><span class="lineno">  596</span> </div>
+<div class="line"><a id="l00597" name="l00597"></a><span class="lineno">  597</span>  uint64_t state;</div>
+<div class="line"><a id="l00598" name="l00598"></a><span class="lineno">  598</span>  ptr += copy_from_mem(ptr, state);</div>
+<div class="line"><a id="l00599" name="l00599"></a><span class="lineno">  599</span>  <span class="keywordtype">float</span> section_size_raw;</div>
+<div class="line"><a id="l00600" name="l00600"></a><span class="lineno">  600</span>  ptr += copy_from_mem(ptr, section_size_raw);</div>
+<div class="line"><a id="l00601" name="l00601"></a><span class="lineno">  601</span>  uint8_t lg_weight;</div>
+<div class="line"><a id="l00602" name="l00602"></a><span class="lineno">  602</span>  ptr += copy_from_mem(ptr, lg_weight);</div>
+<div class="line"><a id="l00603" name="l00603"></a><span class="lineno">  603</span>  uint8_t num_sections;</div>
+<div class="line"><a id="l00604" name="l00604"></a><span class="lineno">  604</span>  ptr += copy_from_mem(ptr, num_sections);</div>
+<div class="line"><a id="l00605" name="l00605"></a><span class="lineno">  605</span>  ptr += 2; <span class="comment">// padding</span></div>
+<div class="line"><a id="l00606" name="l00606"></a><span class="lineno">  606</span>  uint32_t num_items;</div>
+<div class="line"><a id="l00607" name="l00607"></a><span class="lineno">  607</span>  ptr += copy_from_mem(ptr, num_items);</div>
+<div class="line"><a id="l00608" name="l00608"></a><span class="lineno">  608</span>  check_header(k, level, lg_weight, section_size_raw, num_sections);</div>
+<div class="line"><a id="l00609" name="l00609"></a><span class="lineno">  609</span>  <span class="keyword">auto</span> pair = deserialize_items(ptr, end_ptr - ptr, serde, allocator, num_items);</div>
+<div class="line"><a id="l00610" name="l00610"></a><span class="lineno">  610</span>  ptr += pair.second;</div>
+<div class="line"><a id="l00611" name="l00611"></a><span class="lineno">  611</span>  <span class="keywordflow">return</span> std::pair&lt;req_compactor, size_t&gt;(</div>
+<div class="line"><a id="l00612" name="l00612"></a><span class="lineno">  612</span>      req_compactor(hra, lg_weight, sorted, section_size_raw, num_sections, state, std::move(pair.first), num_items,</div>
+<div class="line"><a id="l00613" name="l00613"></a><span class="lineno">  613</span>          comparator, allocator),</div>
+<div class="line"><a id="l00614" name="l00614"></a><span class="lineno">  614</span>      ptr - <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes)</div>
+<div class="line"><a id="l00615" name="l00615"></a><span class="lineno">  615</span>  );</div>
+<div class="line"><a id="l00616" name="l00616"></a><span class="lineno">  616</span>}</div>
+<div class="line"><a id="l00617" name="l00617"></a><span class="lineno">  617</span> </div>
+<div class="line"><a id="l00618" name="l00618"></a><span class="lineno">  618</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00619" name="l00619"></a><span class="lineno">  619</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S&gt;</div>
+<div class="line"><a id="l00620" name="l00620"></a><span class="lineno">  620</span>std::pair&lt;req_compactor&lt;T, C, A&gt;, <span class="keywordtype">size_t</span>&gt; req_compactor&lt;T, C, A&gt;::deserialize(<span class="keyword">const</span> <span class="keywordtype">void</span>* bytes, <span class="keywordtype">size_t</span> size,</div>
+<div class="line"><a id="l00621" name="l00621"></a><span class="lineno">  621</span>    <span class="keyword">const</span> S&amp; serde, <span class="keyword">const</span> C&amp; comparator, <span class="keyword">const</span> A&amp; allocator, <span class="keywordtype">bool</span> sorted, uint16_t k, uint8_t num_items, <span class="keywordtype">bool</span> hra) {</div>
+<div class="line"><a id="l00622" name="l00622"></a><span class="lineno">  622</span>  <span class="keyword">auto</span> pair = deserialize_items(bytes, size, serde, allocator, num_items);</div>
+<div class="line"><a id="l00623" name="l00623"></a><span class="lineno">  623</span>  <span class="keywordflow">return</span> std::pair&lt;req_compactor, size_t&gt;(</div>
+<div class="line"><a id="l00624" name="l00624"></a><span class="lineno">  624</span>      req_compactor(hra, 0, sorted, k, req_constants::INIT_NUM_SECTIONS, 0, std::move(pair.first), num_items,</div>
+<div class="line"><a id="l00625" name="l00625"></a><span class="lineno">  625</span>          comparator, allocator),</div>
+<div class="line"><a id="l00626" name="l00626"></a><span class="lineno">  626</span>      pair.second</div>
+<div class="line"><a id="l00627" name="l00627"></a><span class="lineno">  627</span>  );</div>
+<div class="line"><a id="l00628" name="l00628"></a><span class="lineno">  628</span>}</div>
+<div class="line"><a id="l00629" name="l00629"></a><span class="lineno">  629</span> </div>
+<div class="line"><a id="l00630" name="l00630"></a><span class="lineno">  630</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00631" name="l00631"></a><span class="lineno">  631</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S&gt;</div>
+<div class="line"><a id="l00632" name="l00632"></a><span class="lineno">  632</span><span class="keyword">auto</span> req_compactor&lt;T, C, A&gt;::deserialize_items(<span class="keyword">const</span> <span class="keywordtype">void</span>* bytes, <span class="keywordtype">size_t</span> size, <span class="keyword">const</span> S&amp; serde, <span class="keyword">const</span> A&amp; allocator, uint32_t num)</div>
+<div class="line"><a id="l00633" name="l00633"></a><span class="lineno">  633</span>-&gt; std::pair&lt;std::unique_ptr&lt;T, items_deleter&gt;, <span class="keywordtype">size_t</span>&gt; {</div>
+<div class="line"><a id="l00634" name="l00634"></a><span class="lineno">  634</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes);</div>
+<div class="line"><a id="l00635" name="l00635"></a><span class="lineno">  635</span>  <span class="keyword">const</span> <span class="keywordtype">char</span>* end_ptr = <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes) + size;</div>
+<div class="line"><a id="l00636" name="l00636"></a><span class="lineno">  636</span>  A alloc(allocator);</div>
+<div class="line"><a id="l00637" name="l00637"></a><span class="lineno">  637</span>  <span class="comment">// an empty compactor has no storage</span></div>
+<div class="line"><a id="l00638" name="l00638"></a><span class="lineno">  638</span>  std::unique_ptr&lt;T, items_deleter&gt; items(num &gt; 0 ? alloc.allocate(num) : <span class="keyword">nullptr</span>, items_deleter(allocator, <span class="keyword">false</span>, num));</div>
+<div class="line"><a id="l00639" name="l00639"></a><span class="lineno">  639</span>  <span class="keywordflow">if</span> (num &gt; 0) ptr += serde.deserialize(ptr, end_ptr - ptr, items.get(), num);</div>
+<div class="line"><a id="l00640" name="l00640"></a><span class="lineno">  640</span>  <span class="comment">// serde did not throw, enable destructors</span></div>
+<div class="line"><a id="l00641" name="l00641"></a><span class="lineno">  641</span>  items.get_deleter().set_destroy(<span class="keyword">true</span>);</div>
+<div class="line"><a id="l00642" name="l00642"></a><span class="lineno">  642</span>  <span class="keywordflow">return</span> std::pair&lt;std::unique_ptr&lt;T, items_deleter&gt;, <span class="keywordtype">size_t</span>&gt;(</div>
+<div class="line"><a id="l00643" name="l00643"></a><span class="lineno">  643</span>      std::move(items),</div>
+<div class="line"><a id="l00644" name="l00644"></a><span class="lineno">  644</span>      ptr - <span class="keyword">static_cast&lt;</span><span class="keyword">const </span><span class="keywordtype">char</span>*<span class="keyword">&gt;</span>(bytes)</div>
+<div class="line"><a id="l00645" name="l00645"></a><span class="lineno">  645</span>  );</div>
+<div class="line"><a id="l00646" name="l00646"></a><span class="lineno">  646</span>}</div>
+<div class="line"><a id="l00647" name="l00647"></a><span class="lineno">  647</span> </div>
+<div class="line"><a id="l00648" name="l00648"></a><span class="lineno">  648</span> </div>
+<div class="line"><a id="l00649" name="l00649"></a><span class="lineno">  649</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00650" name="l00650"></a><span class="lineno">  650</span>req_compactor&lt;T, C, A&gt;::req_compactor(<span class="keywordtype">bool</span> hra, uint8_t lg_weight, <span class="keywordtype">bool</span> sorted, <span class="keywordtype">float</span> section_size_raw, uint8_t num_sections,</div>
+<div class="line"><a id="l00651" name="l00651"></a><span class="lineno">  651</span>    uint64_t state, std::unique_ptr&lt;T, items_deleter&gt; items, uint32_t num_items, <span class="keyword">const</span> C&amp; comparator, <span class="keyword">const</span> A&amp; allocator):</div>
+<div class="line"><a id="l00652" name="l00652"></a><span class="lineno">  652</span>comparator_(comparator),</div>
+<div class="line"><a id="l00653" name="l00653"></a><span class="lineno">  653</span>allocator_(allocator),</div>
+<div class="line"><a id="l00654" name="l00654"></a><span class="lineno">  654</span>lg_weight_(lg_weight),</div>
+<div class="line"><a id="l00655" name="l00655"></a><span class="lineno">  655</span>hra_(hra),</div>
+<div class="line"><a id="l00656" name="l00656"></a><span class="lineno">  656</span>coin_(random_utils::random_bit()),</div>
+<div class="line"><a id="l00657" name="l00657"></a><span class="lineno">  657</span>sorted_(sorted),</div>
+<div class="line"><a id="l00658" name="l00658"></a><span class="lineno">  658</span>section_size_raw_(section_size_raw),</div>
+<div class="line"><a id="l00659" name="l00659"></a><span class="lineno">  659</span>section_size_(nearest_even(section_size_raw)),</div>
+<div class="line"><a id="l00660" name="l00660"></a><span class="lineno">  660</span>num_sections_(num_sections),</div>
+<div class="line"><a id="l00661" name="l00661"></a><span class="lineno">  661</span>state_(state),</div>
+<div class="line"><a id="l00662" name="l00662"></a><span class="lineno">  662</span>num_items_(num_items),</div>
+<div class="line"><a id="l00663" name="l00663"></a><span class="lineno">  663</span>capacity_(num_items),</div>
+<div class="line"><a id="l00664" name="l00664"></a><span class="lineno">  664</span>items_(items.release())</div>
+<div class="line"><a id="l00665" name="l00665"></a><span class="lineno">  665</span>{}</div>
+<div class="line"><a id="l00666" name="l00666"></a><span class="lineno">  666</span> </div>
+<div class="line"><a id="l00667" name="l00667"></a><span class="lineno">  667</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00668" name="l00668"></a><span class="lineno">  668</span><span class="keyword">class </span>req_compactor&lt;T, C, A&gt;::items_deleter {</div>
+<div class="line"><a id="l00669" name="l00669"></a><span class="lineno">  669</span>  <span class="keyword">public</span>:</div>
+<div class="line"><a id="l00670" name="l00670"></a><span class="lineno">  670</span>  items_deleter(<span class="keyword">const</span> A&amp; allocator, <span class="keywordtype">bool</span> destroy, <span class="keywordtype">size_t</span> num): allocator_(allocator), destroy_(destroy), num_(num) {}</div>
+<div class="line"><a id="l00671" name="l00671"></a><span class="lineno">  671</span>  <span class="keywordtype">void</span> operator() (T* ptr) {</div>
+<div class="line"><a id="l00672" name="l00672"></a><span class="lineno">  672</span>    <span class="keywordflow">if</span> (ptr != <span class="keyword">nullptr</span>) {</div>
+<div class="line"><a id="l00673" name="l00673"></a><span class="lineno">  673</span>      <span class="keywordflow">if</span> (destroy_) {</div>
+<div class="line"><a id="l00674" name="l00674"></a><span class="lineno">  674</span>        <span class="keywordflow">for</span> (<span class="keywordtype">size_t</span> i = 0; i &lt; num_; ++i) {</div>
+<div class="line"><a id="l00675" name="l00675"></a><span class="lineno">  675</span>          ptr[i].~T();</div>
+<div class="line"><a id="l00676" name="l00676"></a><span class="lineno">  676</span>        }</div>
+<div class="line"><a id="l00677" name="l00677"></a><span class="lineno">  677</span>      }</div>
+<div class="line"><a id="l00678" name="l00678"></a><span class="lineno">  678</span>      allocator_.deallocate(ptr, num_);</div>
+<div class="line"><a id="l00679" name="l00679"></a><span class="lineno">  679</span>    }</div>
+<div class="line"><a id="l00680" name="l00680"></a><span class="lineno">  680</span>  }</div>
+<div class="line"><a id="l00681" name="l00681"></a><span class="lineno">  681</span>  <span class="keywordtype">void</span> set_destroy(<span class="keywordtype">bool</span> destroy) { destroy_ = destroy; }</div>
+<div class="line"><a id="l00682" name="l00682"></a><span class="lineno">  682</span>  <span class="keyword">private</span>:</div>
+<div class="line"><a id="l00683" name="l00683"></a><span class="lineno">  683</span>  A allocator_;</div>
+<div class="line"><a id="l00684" name="l00684"></a><span class="lineno">  684</span>  <span class="keywordtype">bool</span> destroy_;</div>
+<div class="line"><a id="l00685" name="l00685"></a><span class="lineno">  685</span>  <span class="keywordtype">size_t</span> num_;</div>
+<div class="line"><a id="l00686" name="l00686"></a><span class="lineno">  686</span>};</div>
+<div class="line"><a id="l00687" name="l00687"></a><span class="lineno">  687</span> </div>
+<div class="line"><a id="l00688" name="l00688"></a><span class="lineno">  688</span>} <span class="comment">/* namespace datasketches */</span></div>
+<div class="line"><a id="l00689" name="l00689"></a><span class="lineno">  689</span> </div>
+<div class="line"><a id="l00690" name="l00690"></a><span class="lineno">  690</span><span class="preprocessor">#endif</span></div>
 <div class="ttc" id="anamespacedatasketches_1_1req__constants_html"><div class="ttname"><a href="namespacedatasketches_1_1req__constants.html">datasketches::req_constants</a></div><div class="ttdoc">REQ sketch constants.</div><div class="ttdef"><b>Definition</b> req_common.hpp:31</div></div>
 <div class="ttc" id="anamespacedatasketches_1_1req__constants_html_a141418d3d37a4b49c0c5bb41b507f2b5"><div class="ttname"><a href="namespacedatasketches_1_1req__constants.html#a141418d3d37a4b49c0c5bb41b507f2b5">datasketches::req_constants::INIT_NUM_SECTIONS</a></div><div class="ttdeci">const uint8_t INIT_NUM_SECTIONS</div><div class="ttdoc">initial number of sections</div><div class="ttdef"><b>Definition</b> req_common.hpp:37</div></div>
 <div class="ttc" id="anamespacedatasketches_html"><div class="ttname"><a href="namespacedatasketches.html">datasketches</a></div><div class="ttdoc">DataSketches namespace.</div><div class="ttdef"><b>Definition</b> binomial_bounds.hpp:38</div></div>
