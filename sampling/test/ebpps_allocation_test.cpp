@@ -229,7 +229,7 @@ TEST_CASE("ebpps: deserialize checks the header and C", "[ebpps_sketch][test_typ
       check_rejected(image, CUMULATIVE_WT_OFFSET, value, stream);
       check_rejected(image, WT_MAX_OFFSET, value, stream);
     }
-    for (double value: {nan, -0.5, 1.5}) check_rejected(image, RHO_OFFSET, value, stream);
+    for (double value: {nan, -0.5, 1.5, inf, -inf}) check_rejected(image, RHO_OFFSET, value, stream);
     for (double value: {nan, -1.0, inf, 1e300}) check_rejected(image, C_OFFSET, value, stream);
     // the sample holds about 10 items, more than C < k + 1 allows with k = 5
     check_rejected(image, K_OFFSET, uint32_t(5), stream);

@@ -490,6 +490,8 @@ void ebpps_sketch<T, A>::check_header(uint64_t n, double cumulative_wt, double w
     throw std::invalid_argument("Possible corruption: maximum weight must be nonnegative and finite, but was "
         + std::to_string(wt_max));
   }
+  // written as a negated range check, this also rejects NaN, which fails every comparison;
+  // infinities are outside the range
   if (!(rho >= 0.0 && rho <= 1.0)) {
     throw std::invalid_argument("Possible corruption: rho must be from 0 to 1, but was " + std::to_string(rho));
   }

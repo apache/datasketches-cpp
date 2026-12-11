@@ -40,13 +40,21 @@ count_min_sketch(num_hashes, num_buckets, seed, SERIAL_VERSION_2, allocator)
 template<typename W, typename A>
 count_min_sketch<W,A>::count_min_sketch(uint8_t num_hashes, uint32_t num_buckets, uint64_t seed, uint8_t serial_version,
     const A& allocator):
+count_min_sketch(num_hashes, num_buckets, seed, serial_version, 0,
+    std::vector<W, A>((static_cast<uint64_t>(num_hashes) * num_buckets < 1<<30) ? static_cast<size_t>(num_hashes) * num_buckets : 0, 0, allocator),
+    allocator)
+{}
+
+template<typename W, typename A>
+count_min_sketch<W,A>::count_min_sketch(uint8_t num_hashes, uint32_t num_buckets, uint64_t seed, uint8_t serial_version,
+    W total_weight, std::vector<W, A>&& table, const A& allocator):
 _allocator(allocator),
 _serial_version(serial_version),
 _num_hashes(num_hashes),
 _num_buckets(num_buckets),
-_sketch_array((static_cast<uint64_t>(num_hashes) * num_buckets < 1<<30) ? static_cast<size_t>(num_hashes) * num_buckets : 0, 0, _allocator),
+_sketch_array(std::move(table)),
 _seed(seed),
-_total_weight(0),
+_total_weight(total_weight),
 hash_seeds(_allocator) {
   check_parameters(num_hashes, num_buckets, serial_version);
 
@@ -396,10 +404,7 @@ auto count_min_sketch<W,A>::deserialize(std::istream& is, uint64_t seed, const A
   read_in_chunks(is, table, static_cast<size_t>(nhashes) * nbuckets);
   if (!is.good()) throw std::runtime_error("error reading from std::istream");
 
-  count_min_sketch c(nhashes, nbuckets, seed, serial_version, allocator);
-  c._total_weight += weight;
-  c._sketch_array = std::move(table);
-  return c;
+  return count_min_sketch(nhashes, nbuckets, seed, serial_version, weight, std::move(table), allocator);
 }
 
 template<typename W, typename A>
