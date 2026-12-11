@@ -54,6 +54,10 @@ ebpps_sample<T,A>::ebpps_sample(std::vector<T, A>&& data, optional<T>&& partial_
 template<typename T, typename A>
 template<typename TT>
 void ebpps_sample<T,A>::replace_content(TT&& item, double theta) {
+  if (theta < 0.0 || theta > 1.0 || std::isnan(theta)) {
+    throw std::invalid_argument("theta must be in [0, 1]");
+  }
+
   c_ = theta;
   data_.clear();
   partial_item_.reset();
