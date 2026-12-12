@@ -26,6 +26,7 @@
 #include <cstring>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "test_allocator.hpp"
 
@@ -61,6 +62,27 @@ void check_stream_counts(const std::string& image, Deserialize deserialize, size
       std::istringstream is(bytes, std::ios::in | std::ios::binary);
       try {
         deserialize(is);
+      } catch (...) {}
+      CAPTURE(offset, value);
+      REQUIRE(test_allocator_rejected == 0);
+    }
+  }
+}
+
+// A bytes reader knows the size of its input, so it must not allocate more than that input could hold.
+// This writes a large 32-bit value at each offset of a valid image below prefix and deserializes the
+// whole image with the given function, which must use test_allocator. Whether or not it throws, it must
+// not try to allocate more than 64 MB at once.
+template<typename Deserialize>
+void check_byte_counts(const std::vector<uint8_t>& image, Deserialize deserialize, size_t prefix = 64) {
+  test_allocator_limit limit(64LL << 20);
+  const uint32_t values[] = {0x7FFFFFFF, 0xFFFFFFFF};
+  for (size_t offset = 0; offset + sizeof(uint32_t) <= image.size() && offset < prefix; ++offset) {
+    for (uint32_t value: values) {
+      std::vector<uint8_t> bytes = image;
+      std::memcpy(&bytes[offset], &value, sizeof(value));
+      try {
+        deserialize(bytes.data(), bytes.size());
       } catch (...) {}
       CAPTURE(offset, value);
       REQUIRE(test_allocator_rejected == 0);

@@ -428,6 +428,7 @@ ebpps_sketch<T,A> ebpps_sketch<T,A>::deserialize(const void* bytes, size_t size,
   ptr += copy_from_mem(ptr, wt_max);
   double rho;
   ptr += copy_from_mem(ptr, rho);
+  check_header(n, cumulative_wt, wt_max, rho);
 
   auto pair = ebpps_sample<T, A>::deserialize(ptr, end_ptr - ptr, sd, allocator);
   ebpps_sample<T, A> sample = pair.first;
@@ -435,6 +436,7 @@ ebpps_sketch<T,A> ebpps_sketch<T,A>::deserialize(const void* bytes, size_t size,
 
   if (sample.has_partial_item() != bool(flags & HAS_PARTIAL_ITEM_MASK))
     throw std::runtime_error("sketch fails internal consistency check");
+  check_c(sample.get_c(), k);
 
   return ebpps_sketch(k, n, cumulative_wt, wt_max, rho, std::move(sample), allocator);
 }
@@ -461,13 +463,47 @@ ebpps_sketch<T,A> ebpps_sketch<T,A>::deserialize(std::istream& is, const SerDe& 
   const double cumulative_wt = read<double>(is);
   const double wt_max = read<double>(is);
   const double rho = read<double>(is);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  check_header(n, cumulative_wt, wt_max, rho);
 
   auto sample = ebpps_sample<T,A>::deserialize(is, sd, allocator);
 
   if (sample.has_partial_item() != bool(flags & HAS_PARTIAL_ITEM_MASK))
     throw std::runtime_error("sketch fails internal consistency check");
+  check_c(sample.get_c(), k);
 
   return ebpps_sketch(k, n, cumulative_wt, wt_max, rho, std::move(sample), allocator);
+}
+
+template<typename T, typename A>
+void ebpps_sketch<T, A>::check_header(uint64_t n, double cumulative_wt, double wt_max, double rho) {
+  // a sketch with n == 0 is empty and is written with the empty flag
+  if (n == 0) {
+    throw std::invalid_argument("Possible corruption: a non-empty sketch must have n > 0");
+  }
+  // NaN fails every comparison
+  if (!(cumulative_wt >= 0.0) || std::isinf(cumulative_wt)) {
+    throw std::invalid_argument("Possible corruption: cumulative weight must be nonnegative and finite, but was "
+        + std::to_string(cumulative_wt));
+  }
+  if (!(wt_max >= 0.0) || std::isinf(wt_max)) {
+    throw std::invalid_argument("Possible corruption: maximum weight must be nonnegative and finite, but was "
+        + std::to_string(wt_max));
+  }
+  // written as a negated range check, this also rejects NaN, which fails every comparison;
+  // infinities are outside the range
+  if (!(rho >= 0.0 && rho <= 1.0)) {
+    throw std::invalid_argument("Possible corruption: rho must be from 0 to 1, but was " + std::to_string(rho));
+  }
+}
+
+template<typename T, typename A>
+void ebpps_sketch<T, A>::check_c(double c, uint32_t k) {
+  // due to rounding, C may be very slightly larger than k
+  if (!(c < static_cast<double>(k) + 1)) {
+    throw std::invalid_argument("Possible corruption: C must be less than k + 1, but was " + std::to_string(c)
+        + " with k = " + std::to_string(k));
+  }
 }
 
 template <typename T, typename A>

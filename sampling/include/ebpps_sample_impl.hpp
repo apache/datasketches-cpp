@@ -40,7 +40,9 @@ ebpps_sample<T,A>::ebpps_sample(uint32_t reserved_size, const A& allocator) :
   partial_item_(),
   data_(allocator)
   {
-    data_.reserve(reserved_size);
+    // The reservation is only a hint, and the data grows as items arrive. Reserving all of a large k
+    // up front made a new or empty sketch, including one read from a short image, allocate gigabytes.
+    data_.reserve(reserved_size < MAX_INITIAL_RESERVATION ? reserved_size : MAX_INITIAL_RESERVATION);
   }
 
 template<typename T, typename A>
@@ -340,6 +342,15 @@ void ebpps_sample<T,A>::serialize(std::ostream& os, const SerDe& sd) const {
 }
 
 template<typename T, typename A>
+uint32_t ebpps_sample<T, A>::check_c(double c) {
+  // C counts the items, a fractional part meaning a partial item. NaN fails every comparison.
+  if (!(c >= 0.0) || !(c < static_cast<double>(std::numeric_limits<uint32_t>::max()))) {
+    throw std::invalid_argument("Possible corruption: C must be from 0 to 2^32 - 1, but was " + std::to_string(c));
+  }
+  return static_cast<uint32_t>(c);
+}
+
+template<typename T, typename A>
 template<typename SerDe>
 std::pair<ebpps_sample<T, A>, size_t> ebpps_sample<T, A>::deserialize(const uint8_t* ptr, size_t size, const SerDe& sd, const A& allocator) {
   const uint8_t* st_ptr = ptr;
@@ -348,22 +359,23 @@ std::pair<ebpps_sample<T, A>, size_t> ebpps_sample<T, A>::deserialize(const uint
   ensure_minimum_memory(size, sizeof(double));
   double c;
   ptr += copy_from_mem(ptr, c);
-  if (c < 0.0)
-    throw std::runtime_error("sketch image has C < 0.0 during deserializaiton");
-
+  const uint32_t num_full_items = check_c(c);
   double c_int;
   const double c_frac = std::modf(c, &c_int);
   const bool has_partial = c_frac != 0.0;
 
-  const uint32_t num_full_items = static_cast<uint32_t>(c_int);
-  A alloc(allocator);
-  std::unique_ptr<T, items_deleter> items(alloc.allocate(num_full_items), items_deleter(allocator, false, num_full_items));
-  ptr += sd.deserialize(ptr, end_ptr - ptr, items.get(), num_full_items);
-  // serde did not throw, enable destructors
-  items.get_deleter().set_destroy(true);
-  std::vector<T, A> data(std::make_move_iterator(items.get()),
-                         std::make_move_iterator(items.get() + num_full_items),
-                         allocator);
+  // Every serialized item takes at least one byte, so check that the rest of the image could hold
+  // the items before allocating, which keeps a short image from asking for a large allocation.
+  ensure_minimum_memory(end_ptr - ptr, static_cast<uint64_t>(num_full_items) + (has_partial ? 1 : 0));
+  std::vector<T, A> data(allocator);
+  if (num_full_items > 0) { // an empty sample has no storage to pass to the SerDe
+    A alloc(allocator);
+    std::unique_ptr<T, items_deleter> items(alloc.allocate(num_full_items), items_deleter(allocator, false, num_full_items));
+    ptr += sd.deserialize(ptr, end_ptr - ptr, items.get(), num_full_items);
+    // serde did not throw, enable destructors
+    items.get_deleter().set_destroy(true);
+    data.assign(std::make_move_iterator(items.get()), std::make_move_iterator(items.get() + num_full_items));
+  }
 
   optional<T> partial_item;
   if (has_partial) {
@@ -387,16 +399,12 @@ template<typename T, typename A>
 template<typename SerDe>
 ebpps_sample<T, A> ebpps_sample<T, A>::deserialize(std::istream& is, const SerDe& sd, const A& allocator) {
   const double c = read<double>(is);
-  if (c < 0.0)
-    throw std::runtime_error("sketch image has C < 0.0 during deserializaiton");
-
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const uint32_t num_full_items = check_c(c);
   double c_int;
   const double c_frac = std::modf(c, &c_int);
   const bool has_partial = c_frac != 0.0;
 
-  if (!(c_int <= static_cast<double>(std::numeric_limits<uint32_t>::max()))) // also rejects NaN
-    throw std::invalid_argument("Possible corruption: C out of range: " + std::to_string(c));
-  const uint32_t num_full_items = static_cast<uint32_t>(c_int);
   // num_full_items is not trusted until the items arrive: grow the items as they do
   std::vector<T, A> data(allocator);
   deserialize_in_chunks(is, sd, data, num_full_items);

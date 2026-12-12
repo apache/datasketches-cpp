@@ -733,4 +733,13 @@ TEST_CASE("req sketch: stream reader allocates as the data arrives", "[req_sketc
   }, 128);
 }
 
+TEST_CASE("req sketch: bytes reader allocates no more than the image holds", "[req_sketch]") {
+  req_double_test_sketch sketch(12, true, std::less<double>(), test_allocator<double>(0));
+  for (int i = 0; i < 10000; ++i) sketch.update(i);
+  const auto bytes = sketch.serialize();
+  check_byte_counts(std::vector<uint8_t>(bytes.begin(), bytes.end()), [](const uint8_t* data, size_t size) {
+    req_double_test_sketch::deserialize(data, size, serde<double>(), std::less<double>(), test_allocator<double>(0));
+  }, 128);
+}
+
 } /* namespace datasketches */

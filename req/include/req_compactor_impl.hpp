@@ -633,6 +633,9 @@ auto req_compactor<T, C, A>::deserialize_items(const void* bytes, size_t size, c
 -> std::pair<std::unique_ptr<T, items_deleter>, size_t> {
   const char* ptr = static_cast<const char*>(bytes);
   const char* end_ptr = static_cast<const char*>(bytes) + size;
+  // Every serialized item takes at least one byte, so the image cannot hold more items than it has bytes.
+  // Checking this before allocating keeps a short image from asking for a large allocation.
+  ensure_minimum_memory(size, num);
   A alloc(allocator);
   // an empty compactor has no storage
   std::unique_ptr<T, items_deleter> items(num > 0 ? alloc.allocate(num) : nullptr, items_deleter(allocator, false, num));

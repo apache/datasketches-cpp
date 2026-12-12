@@ -29,6 +29,7 @@
 #include "bloom_filter.hpp"
 #include "test_type.hpp"
 #include "test_allocator.hpp"
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -142,6 +143,9 @@ std::vector<uint8_t> header_only_image(uint32_t num_longs) {
   return image;
 }
 
+// the most bits a filter may have, as bloom_filter_alloc::MAX_FILTER_SIZE_BITS
+const uint64_t max_filter_size_bits = (uint64_t(INT32_MAX) - 32) * sizeof(uint64_t);
+
 } // namespace
 
 TEST_CASE("bloom filter: allocation failure propagates std::bad_alloc", "[bloom_filter]") {
@@ -167,38 +171,39 @@ TEST_CASE("bloom filter: the size of the bit array is computed in 64 bits", "[bl
   // The header of an image says how many 64-bit longs its bit array has. 2^29 longs is 2^32 bytes.
   // Computed in 32 bits, that size would be 0, and deserialize() would call allocate(0).
   const uint32_t num_longs = uint32_t(1) << 29;
-  const uint64_t expected_num_bytes = uint64_t(num_longs) << 3;
 
   // Precondition: computed in 32 bits, the size of this bit array really overflows to 0.
   const uint32_t num_bytes_in_32_bits = num_longs << 3;
   REQUIRE(num_bytes_in_32_bits == 0);
 
-  // An image with this header and no bit array at all.
+  // 2^29 longs is 2^35 bits, more than a filter may have, so both readers reject the header
+  // before they allocate anything.
+  REQUIRE(uint64_t(num_longs) * 64 > max_filter_size_bits);
   const auto image = header_only_image(num_longs);
+  const throwing_allocator<uint8_t> allocator;
+  last_requested_bytes = 0;
+  REQUIRE_THROWS_AS(throwing_filter::deserialize(image.data(), image.size(), allocator), std::invalid_argument);
+  const std::string image_string(reinterpret_cast<const char*>(image.data()), image.size());
+  std::istringstream image_stream(image_string, std::ios::in | std::ios::binary);
+  REQUIRE_THROWS_AS(throwing_filter::deserialize(image_stream, allocator), std::invalid_argument);
+  REQUIRE(last_requested_bytes == 0);
+}
 
-  SECTION("from memory: rejected, because the image is far too short for 2^32 bytes") {
-    // Before it allocates anything, deserialize() checks that the buffer holds num_bytes:
-    // ensure_minimum_memory() throws std::out_of_range. With a size of 0, that check passed.
-    REQUIRE_THROWS_AS(bloom_filter::deserialize(image.data(), image.size()), std::out_of_range);
-  }
+TEST_CASE("bloom filter: stream reader allocates as the data arrives", "[bloom_filter][test_type]") {
+  auto bf = bloom_filter_test_alloc::builder::create_by_accuracy(1000, 0.01, 12345, alloc(0));
+  for (int i = 0; i < 100; ++i) bf.update(i);
+  std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+  bf.serialize(ss);
+  check_stream_counts(ss.str(), [](std::istream& is) { bloom_filter_test_alloc::deserialize(is, alloc(0)); });
 
-  SECTION("from a stream: the allocator is asked for 2^32 bytes, not 0") {
-    // A stream can't tell how much data follows, so deserialize() allocates first.
-    // throwing_allocator records the size it was asked for, then refuses: nothing is allocated.
-    const throwing_allocator<uint8_t> allocator;
-    const std::string image_string(reinterpret_cast<const char*>(image.data()), image.size());
-    std::istringstream image_stream(image_string, std::ios::in | std::ios::binary);
-    last_requested_bytes = 0;
-
-    // throwing_allocator refuses every request, so deserialize() throws std::bad_alloc here
-    // in any case, also on the old code. This only confirms that the request reached the allocator.
-    REQUIRE_THROWS_AS(throwing_filter::deserialize(image_stream, allocator), std::bad_alloc);
-
-    // What this section checks: the size of that request.
-    const std::size_t requested_bytes = last_requested_bytes;
-    REQUIRE(requested_bytes != 0);                    // a request for 0 bytes is the 32-bit overflow
-    REQUIRE(requested_bytes == expected_num_bytes);   // the whole 2^32 bytes
-  }
+  // the largest bit array a filter may have, with none of it in the stream
+  const uint32_t num_longs = static_cast<uint32_t>(max_filter_size_bits / 64);
+  const auto image = header_only_image(num_longs);
+  test_allocator_limit limit(64LL << 20);
+  std::istringstream is(std::string(reinterpret_cast<const char*>(image.data()), image.size()),
+      std::ios::in | std::ios::binary);
+  REQUIRE_THROWS_AS(bloom_filter_test_alloc::deserialize(is, alloc(0)), std::runtime_error);
+  REQUIRE(test_allocator_rejected == 0);
 }
 
 }
