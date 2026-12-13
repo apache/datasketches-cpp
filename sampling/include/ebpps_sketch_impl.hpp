@@ -150,7 +150,7 @@ void ebpps_sketch<T, A>::internal_update(FwdItem&& item, double weight) {
   if (cumulative_wt_ > 0.0)
     sample_.downsample(new_rho / rho_);
   
-  tmp_.replace_content(conditional_forward<FwdItem>(item), new_rho * weight);
+  tmp_.replace_content(conditional_forward<FwdItem>(item), std::min(1.0, new_rho * weight));
   sample_.merge(tmp_);
 
   cumulative_wt_ = new_cum_wt;

@@ -21,6 +21,7 @@
 
 #include <catch2/catch.hpp>
 
+#include <algorithm>
 #include <vector>
 #include <string>
 #include <sstream>
@@ -343,6 +344,27 @@ TEST_CASE("ebpps sketch: random merges do not throw", "[ebpps_sketch]") {
     // C is a sum of many scaled terms, so allow a relative rounding error
     REQUIRE(a.get_c() <= k * (1 + 1e-12));
   }
+}
+
+TEST_CASE("ebpps sketch: update with weights near the top of the double range", "[ebpps_sketch]") {
+  // 1 / weight loses precision for these weights, so rho * weight can round to just above 1.0
+  for (double wt : {5.5e307, 1.1e308, 1.7e308}) {
+    ebpps_sketch<int> sk(10);
+    sk.update(1, wt);
+    REQUIRE(sk.get_n() == 1);
+    REQUIRE(sk.get_c() == 1.0);
+    REQUIRE(sk.get_result().size() == 1);
+  }
+
+  // a heavier second item downsamples the first one to half an item
+  ebpps_sketch<int> sk(10);
+  sk.update(1, 5.5e307);
+  sk.update(2, 1.1e308);
+  REQUIRE(sk.get_n() == 2);
+  REQUIRE(sk.get_c() == Approx(1.5).margin(EPS));
+  // the heavier item is always kept
+  auto result = sk.get_result();
+  REQUIRE(std::find(result.begin(), result.end(), 2) != result.end());
 }
 
 TEST_CASE("ebpps sketch: serialize with header", "[ebpps_sketch]") {
