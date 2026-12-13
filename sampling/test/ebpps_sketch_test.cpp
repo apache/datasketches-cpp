@@ -301,6 +301,50 @@ TEST_CASE("ebpps sketch: merge keeps the max weight", "[ebpps_sketch]") {
   REQUIRE(sk4.get_c() == Approx(ref.get_c()).margin(EPS));
 }
 
+TEST_CASE("ebpps sketch: merge where rounding puts theta above 1", "[ebpps_sketch]") {
+  // In exact arithmetic each merged item's theta is 1.0 here; in doubles it rounds to 1.0000000000000002.
+  ebpps_sketch<std::string> a(5);
+  ebpps_sketch<std::string> b(5);
+  for (int i = 0; i < 3; ++i) {
+    a.update("a" + std::to_string(i), 0.1);
+    b.update("b" + std::to_string(i), 0.1);
+  }
+  a.merge(b);
+  REQUIRE(a.get_n() == 6);
+  REQUIRE(a.get_cumulative_weight() == Approx(0.6).margin(EPS));
+  REQUIRE(a.get_c() == Approx(5.0).margin(EPS));
+}
+
+TEST_CASE("ebpps sketch: random merges do not throw", "[ebpps_sketch]") {
+  std::mt19937_64 rand(1);
+  std::uniform_int_distribution<uint32_t> k_dist(1, 50);
+  std::uniform_int_distribution<int> n_dist(1, 200);
+  std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
+  for (int t = 0; t < 2000; ++t) {
+    const uint32_t k = k_dist(rand);
+    ebpps_sketch<int> a(k);
+    ebpps_sketch<int> b(k);
+    const int n_a = n_dist(rand);
+    const int n_b = n_dist(rand);
+    double total_wt = 0.0;
+    for (int i = 0; i < n_a; ++i) {
+      const double wt = 0.001 + (unit_dist(rand) * 1000);
+      a.update(i, wt);
+      total_wt += wt;
+    }
+    for (int i = 0; i < n_b; ++i) {
+      const double wt = 0.001 + (unit_dist(rand) * 1000);
+      b.update(-i - 1, wt);
+      total_wt += wt;
+    }
+    a.merge(b);
+    REQUIRE(a.get_n() == static_cast<uint64_t>(n_a + n_b));
+    REQUIRE(a.get_cumulative_weight() == Approx(total_wt).margin(total_wt * EPS));
+    // C is a sum of many scaled terms, so allow a relative rounding error
+    REQUIRE(a.get_c() <= k * (1 + 1e-12));
+  }
+}
+
 TEST_CASE("ebpps sketch: serialize with header", "[ebpps_sketch]") {
   auto sk = create_unweighted_sketch(10, 25);
   const size_t body_size = sk.get_serialized_size_bytes();
