@@ -144,6 +144,7 @@ void ebpps_sketch<T, A>::internal_update(FwdItem&& item, double weight) {
   }
 
   const double new_cum_wt = cumulative_wt_ + weight;
+  check_cumulative_weight(new_cum_wt);
   const double new_wt_max = std::max(wt_max_, weight);
   const double new_rho = std::min(1.0 / new_wt_max, k_ / new_cum_wt);
 
@@ -187,7 +188,9 @@ auto ebpps_sketch<T,A>::get_result() const -> result_type {
 template<typename T, typename A>
 void ebpps_sketch<T, A>::merge(ebpps_sketch<T, A>&& sk) {
   if (sk.get_cumulative_weight() == 0.0) return;
-  else if (sk.get_cumulative_weight() > get_cumulative_weight()) {
+  // check before swapping so that neither sketch changes if this throws
+  check_cumulative_weight(cumulative_wt_ + sk.cumulative_wt_);
+  if (sk.get_cumulative_weight() > get_cumulative_weight()) {
     // need to swap this with sk to merge smaller into larger
     std::swap(*this, sk);
   }
@@ -198,7 +201,9 @@ void ebpps_sketch<T, A>::merge(ebpps_sketch<T, A>&& sk) {
 template<typename T, typename A>
 void ebpps_sketch<T, A>::merge(const ebpps_sketch<T, A>& sk) {
   if (sk.get_cumulative_weight() == 0.0) return;
-  else if (sk.get_cumulative_weight() > get_cumulative_weight()) {
+  // check before swapping so that this sketch does not change if this throws
+  check_cumulative_weight(cumulative_wt_ + sk.cumulative_wt_);
+  if (sk.get_cumulative_weight() > get_cumulative_weight()) {
     // need to swap this with sk to merge, so make a copy, swap,
     // and use that to merge
     ebpps_sketch sk_copy(sk);
@@ -495,6 +500,13 @@ void ebpps_sketch<T, A>::check_header(uint64_t n, double cumulative_wt, double w
   // infinities are outside the range
   if (!(rho >= 0.0 && rho <= 1.0)) {
     throw std::invalid_argument("Possible corruption: rho must be from 0 to 1, but was " + std::to_string(rho));
+  }
+}
+
+template<typename T, typename A>
+void ebpps_sketch<T, A>::check_cumulative_weight(double cumulative_wt) {
+  if (std::isinf(cumulative_wt)) {
+    throw std::invalid_argument("The cumulative weight would exceed the largest finite double");
   }
 }
 

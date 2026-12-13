@@ -368,6 +368,59 @@ TEST_CASE("ebpps sketch: update with weights near the top of the double range", 
   REQUIRE(std::find(result.begin(), result.end(), 2) != result.end());
 }
 
+TEST_CASE("ebpps sketch: update rejects a cumulative weight that is not finite", "[ebpps_sketch]") {
+  const double wt = 1e307;
+  ebpps_sketch<int> sk(10);
+  for (int i = 0; i < 17; ++i) sk.update(i, wt);
+  REQUIRE(std::isfinite(sk.get_cumulative_weight()));
+  const auto before = sk.serialize();
+
+  // the 18th item would make the cumulative weight infinite
+  REQUIRE_THROWS_AS(sk.update(17, wt), std::invalid_argument);
+  REQUIRE(sk.serialize() == before);
+  REQUIRE(sk.get_n() == 17);
+  REQUIRE(sk.get_c() == Approx(10).margin(EPS));
+  REQUIRE(sk.get_result().size() == 10);
+
+  // the sketch is still usable
+  sk.update(17, 1.0);
+  REQUIRE(sk.get_n() == 18);
+  REQUIRE(sk.get_result().size() == 10);
+}
+
+TEST_CASE("ebpps sketch: merge rejects a cumulative weight that is not finite", "[ebpps_sketch]") {
+  const double wt = 1e307;
+  ebpps_sketch<int> light(10);
+  ebpps_sketch<int> heavy(10);
+  for (int i = 0; i < 9; ++i) light.update(i, wt);
+  for (int i = 0; i < 12; ++i) heavy.update(100 + i, wt);
+  const auto light_bytes = light.serialize();
+  const auto heavy_bytes = heavy.serialize();
+
+  // both directions, since merge swaps the sketches when the other one is heavier
+  REQUIRE_THROWS_AS(light.merge(heavy), std::invalid_argument);
+  REQUIRE(light.serialize() == light_bytes);
+  REQUIRE_THROWS_AS(heavy.merge(light), std::invalid_argument);
+  REQUIRE(heavy.serialize() == heavy_bytes);
+
+  ebpps_sketch<int> heavy_copy(heavy);
+  REQUIRE_THROWS_AS(light.merge(std::move(heavy_copy)), std::invalid_argument);
+  REQUIRE(light.serialize() == light_bytes);
+  REQUIRE(heavy_copy.serialize() == heavy_bytes);
+
+  ebpps_sketch<int> light_copy(light);
+  REQUIRE_THROWS_AS(heavy.merge(std::move(light_copy)), std::invalid_argument);
+  REQUIRE(heavy.serialize() == heavy_bytes);
+  REQUIRE(light_copy.serialize() == light_bytes);
+
+  // a merge that stays finite still works
+  ebpps_sketch<int> small(10);
+  for (int i = 0; i < 5; ++i) small.update(200 + i, wt);
+  light.merge(small);
+  REQUIRE(light.get_n() == 14);
+  REQUIRE(light.get_cumulative_weight() == Approx(14 * wt).epsilon(EPS));
+}
+
 TEST_CASE("ebpps sketch: serialize with header", "[ebpps_sketch]") {
   auto sk = create_unweighted_sketch(10, 25);
   const size_t body_size = sk.get_serialized_size_bytes();
