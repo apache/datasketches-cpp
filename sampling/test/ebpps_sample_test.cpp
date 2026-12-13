@@ -137,4 +137,22 @@ TEST_CASE("ebpps sample: merge unit samples", "[ebpps_sketch]") {
   REQUIRE(sample.has_partial_item() == false);
 }
 
+TEST_CASE("ebpps sample: replace_content rejects theta outside 0 to 1", "[ebpps_sketch]") {
+  ebpps_sample<int> sample(1);
+  sample.replace_content(1, 0.5);
+
+  REQUIRE_THROWS_AS(sample.replace_content(2, std::nextafter(1.0, 2.0)), std::invalid_argument);
+  REQUIRE_THROWS_AS(sample.replace_content(2, -0.5), std::invalid_argument);
+  REQUIRE_THROWS_AS(sample.replace_content(2, std::nan("")), std::invalid_argument);
+
+  REQUIRE(sample.get_c() == 0.5);
+  REQUIRE(sample.has_partial_item());
+  REQUIRE(sample.get_num_retained_items() == 1);
+
+  sample.replace_content(3, 1.0);
+  REQUIRE(sample.get_c() == 1.0);
+  REQUIRE_FALSE(sample.has_partial_item());
+  REQUIRE(sample.get_num_retained_items() == 1);
+}
+
 } // namespace datasketches
