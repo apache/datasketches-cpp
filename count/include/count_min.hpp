@@ -419,6 +419,10 @@ private:
   // used by deserialize to keep the hashing of a version 1 image
   count_min_sketch(uint8_t num_hashes, uint32_t num_buckets, uint64_t seed, uint8_t serial_version, const Allocator& allocator);
 
+  // used by the stream reader, which reads the table before it constructs the sketch
+  count_min_sketch(uint8_t num_hashes, uint32_t num_buckets, uint64_t seed, uint8_t serial_version, W total_weight,
+      std::vector<W, Allocator>&& table, const Allocator& allocator);
+
   /**
    * Throws an error if the header is not valid.
    * @param preamble_longs
@@ -426,6 +430,7 @@ private:
    * @param family_id
    */
   static void check_header_validity(uint8_t preamble_longs, uint8_t serial_version, uint8_t family_id);
+  static void check_parameters(uint8_t num_hashes, uint32_t num_buckets, uint8_t serial_version);
 
   /*
    * Compute the hash locations for an input item

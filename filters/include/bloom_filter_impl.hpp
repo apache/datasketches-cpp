@@ -310,20 +310,17 @@ bloom_filter_alloc<A> bloom_filter_alloc<A>::deserialize(std::istream& is, const
 
   const uint64_t raw_num_bits_set = read<uint64_t>(is);
 
-  // allocate memory
+  // A stream cannot say how many bytes remain, so read the bit array as it arrives
+  // and allocate the filter's own array only once all of it is here.
+  std::vector<uint8_t, AllocUint8> bits(allocator);
+  read_in_chunks(is, bits, static_cast<size_t>(num_bytes));
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const uint64_t num_bits_set = validate_bloom_filter_num_bits_set(
+    raw_num_bits_set, bits.data(), num_bytes, DIRTY_BITS_VALUE);
+
   AllocUint8 alloc(allocator);
   uint8_t* bit_array = alloc.allocate(num_bytes);
-
-  uint64_t num_bits_set;
-  try {
-    read(is, bit_array, num_bytes);
-    if (!is.good()) throw std::runtime_error("error reading from std::istream");
-    num_bits_set = validate_bloom_filter_num_bits_set(
-      raw_num_bits_set, bit_array, num_bytes, DIRTY_BITS_VALUE);
-  } catch (...) {
-    alloc.deallocate(bit_array, num_bytes);
-    throw;
-  }
+  std::copy(bits.begin(), bits.end(), bit_array);
 
   // pass to constructor
   return bloom_filter_alloc<A>(seed, num_hashes, false, true, false, num_bits, num_bits_set, bit_array, nullptr, allocator);
@@ -355,6 +352,11 @@ void bloom_filter_alloc<A>::check_non_empty_header(uint8_t prelongs, uint16_t nu
   // and keeps allocate() from being called with 0
   if (num_bits == 0) {
     throw std::invalid_argument("Possible corruption: non-empty filter with an empty bit array");
+  }
+  // the public constructors check this too
+  if (num_bits > MAX_FILTER_SIZE_BITS) {
+    throw std::invalid_argument("Possible corruption: filter of " + std::to_string(num_bits)
+        + " bits exceeds the maximum of " + std::to_string(MAX_FILTER_SIZE_BITS));
   }
 }
 

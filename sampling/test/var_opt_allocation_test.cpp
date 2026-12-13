@@ -127,4 +127,57 @@ TEST_CASE("varopt: stream reader allocates as the data arrives", "[var_opt_sketc
   REQUIRE(test_allocator_rejected == 0);
 }
 
+TEST_CASE("varopt: bytes reader allocates no more than the image holds", "[var_opt_sketch]") {
+  for (int n: {5, 100}) { // warmup and full
+    CAPTURE(n);
+    var_opt_test_sketch sketch(10, var_opt_test_sketch::DEFAULT_RESIZE_FACTOR, 0);
+    for (int i = 0; i < n; ++i) sketch.update(i, 1.0 + i);
+    const auto sketch_bytes = sketch.serialize(0, test_type_serde());
+    check_byte_counts(std::vector<uint8_t>(sketch_bytes.begin(), sketch_bytes.end()), [](const uint8_t* data, size_t size) {
+      var_opt_test_sketch::deserialize(data, size, test_type_serde(), alloc(0));
+    });
+    var_opt_test_union u(10, 0);
+    u.update(sketch);
+    const auto union_bytes = u.serialize(0, test_type_serde());
+    check_byte_counts(std::vector<uint8_t>(union_bytes.begin(), union_bytes.end()), [](const uint8_t* data, size_t size) {
+      var_opt_test_union::deserialize(data, size, test_type_serde(), alloc(0));
+    });
+  }
+  // a consistent full-mode header with h + r = k = 2^28 + h, and the original items only
+  var_opt_test_sketch sketch(10, var_opt_test_sketch::DEFAULT_RESIZE_FACTOR, 0);
+  for (int i = 0; i < 100; ++i) sketch.update(i, 1.0 + i);
+  auto bytes = sketch.serialize(0, test_type_serde());
+  uint32_t h;
+  std::memcpy(&h, &bytes[16], sizeof(h));
+  const uint32_t r = 1 << 28;
+  const uint32_t k = h + r;
+  const uint64_t n = uint64_t(1) << 40; // full mode needs n > k
+  std::memcpy(&bytes[4], &k, sizeof(k));
+  std::memcpy(&bytes[8], &n, sizeof(n));
+  std::memcpy(&bytes[20], &r, sizeof(r));
+  test_allocator_limit limit(64LL << 20);
+  REQUIRE_THROWS_AS(var_opt_test_sketch::deserialize(bytes.data(), bytes.size(), test_type_serde(), alloc(0)),
+      std::out_of_range);
+  REQUIRE(test_allocator_rejected == 0);
+}
+
+TEST_CASE("varopt union: the marks of a gadget that fails to deserialize are freed with their size",
+    "[var_opt_union]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    // a union of 5 items with k = 10 holds a gadget in warmup mode, with marks
+    var_opt_test_sketch sketch(10, var_opt_test_sketch::DEFAULT_RESIZE_FACTOR, 0);
+    for (int i = 0; i < 5; ++i) sketch.update(i, 1.0 + i);
+    var_opt_test_union u(10, 0);
+    u.update(sketch);
+    auto bytes = u.serialize(0, test_type_serde());
+    // cut the last item short: the marks are allocated before the items fail to read
+    bytes.resize(bytes.size() - 1);
+    REQUIRE_THROWS(var_opt_test_union::deserialize(bytes.data(), bytes.size(), test_type_serde(), alloc(0)));
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
 }

@@ -40,30 +40,23 @@ count_min_sketch(num_hashes, num_buckets, seed, SERIAL_VERSION_2, allocator)
 template<typename W, typename A>
 count_min_sketch<W,A>::count_min_sketch(uint8_t num_hashes, uint32_t num_buckets, uint64_t seed, uint8_t serial_version,
     const A& allocator):
+count_min_sketch(num_hashes, num_buckets, seed, serial_version, 0,
+    std::vector<W, A>((static_cast<uint64_t>(num_hashes) * num_buckets < 1<<30) ? static_cast<size_t>(num_hashes) * num_buckets : 0, 0, allocator),
+    allocator)
+{}
+
+template<typename W, typename A>
+count_min_sketch<W,A>::count_min_sketch(uint8_t num_hashes, uint32_t num_buckets, uint64_t seed, uint8_t serial_version,
+    W total_weight, std::vector<W, A>&& table, const A& allocator):
 _allocator(allocator),
 _serial_version(serial_version),
 _num_hashes(num_hashes),
 _num_buckets(num_buckets),
-_sketch_array((static_cast<uint64_t>(num_hashes) * num_buckets < 1<<30) ? static_cast<size_t>(num_hashes) * num_buckets : 0, 0, _allocator),
+_sketch_array(std::move(table)),
 _seed(seed),
-_total_weight(0),
+_total_weight(total_weight),
 hash_seeds(_allocator) {
-  // version 1 images written by C++ may have up to 255 rows
-  const uint8_t max_num_hashes = serial_version == SERIAL_VERSION_1 ? UINT8_MAX : MAX_NUM_HASHES;
-  if (num_hashes < 1 || num_hashes > max_num_hashes) {
-    throw std::invalid_argument("The number of hashes must be in [1, " + std::to_string(max_num_hashes) + "], actual "
-                                + std::to_string(num_hashes));
-  }
-  if (num_buckets < 3) {
-    throw std::invalid_argument("Using fewer than 3 buckets incurs relative error greater than 1.");
-  }
-
-  // This check is to ensure later compatibility with a Java implementation whose maximum size can only
-  // be 2^31-1.  We check only against 2^30 for simplicity.
-  if (static_cast<uint64_t>(num_buckets) * num_hashes >= 1 << 30) {
-    throw std::invalid_argument("These parameters generate a sketch that exceeds 2^30 elements."
-                                "Try reducing either the number of buckets or the number of hash functions.");
-  }
+  check_parameters(num_hashes, num_buckets, serial_version);
 
   hash_seeds.reserve(num_hashes);
   if (serial_version == SERIAL_VERSION_1) {
@@ -358,6 +351,26 @@ size_t count_min_sketch<W,A>::serialize_to(Sink&& sink) const {
 }
 
 template<typename W, typename A>
+void count_min_sketch<W,A>::check_parameters(uint8_t num_hashes, uint32_t num_buckets, uint8_t serial_version) {
+  // version 1 images written by C++ may have up to 255 rows
+  const uint8_t max_num_hashes = serial_version == SERIAL_VERSION_1 ? UINT8_MAX : MAX_NUM_HASHES;
+  if (num_hashes < 1 || num_hashes > max_num_hashes) {
+    throw std::invalid_argument("The number of hashes must be in [1, " + std::to_string(max_num_hashes) + "], actual "
+                                + std::to_string(num_hashes));
+  }
+  if (num_buckets < 3) {
+    throw std::invalid_argument("Using fewer than 3 buckets incurs relative error greater than 1.");
+  }
+
+  // This check is to ensure later compatibility with a Java implementation whose maximum size can only
+  // be 2^31-1.  We check only against 2^30 for simplicity.
+  if (static_cast<uint64_t>(num_buckets) * num_hashes >= 1 << 30) {
+    throw std::invalid_argument("These parameters generate a sketch that exceeds 2^30 elements."
+                                "Try reducing either the number of buckets or the number of hash functions.");
+  }
+}
+
+template<typename W, typename A>
 auto count_min_sketch<W,A>::deserialize(std::istream& is, uint64_t seed, const A& allocator) -> count_min_sketch {
 
   // First 8 bytes are 4 bytes of preamble and 4 unused bytes.
@@ -379,16 +392,19 @@ auto count_min_sketch<W,A>::deserialize(std::istream& is, uint64_t seed, const A
     throw std::invalid_argument("Incompatible seed hashes: " + std::to_string(seed_hash) + ", "
                                 + std::to_string(compute_seed_hash(seed)));
   }
-  count_min_sketch c(nhashes, nbuckets, seed, serial_version, allocator);
   const bool is_empty = (flags_byte & (1 << flags::IS_EMPTY)) > 0;
-  if (is_empty == 1) { return c; } // sketch is empty, no need to read further.
+  // an empty image declares its table and carries none, so it gets a table of zeros
+  if (is_empty) return count_min_sketch(nhashes, nbuckets, seed, serial_version, allocator);
 
-  // Set the sketch weight and read in the sketch values
+  // A non-empty image carries its table. A stream cannot say how many bytes remain, so read the table
+  // as it arrives, before allocating the sketch, so that a table the stream does not hold is never allocated.
+  check_parameters(nhashes, nbuckets, serial_version);
   const auto weight = read<W>(is);
-  c._total_weight += weight;
-  read(is, c._sketch_array.data(), sizeof(W) * c._sketch_array.size());
+  std::vector<W, A> table(allocator);
+  read_in_chunks(is, table, static_cast<size_t>(nhashes) * nbuckets);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
 
-  return c;
+  return count_min_sketch(nhashes, nbuckets, seed, serial_version, weight, std::move(table), allocator);
 }
 
 template<typename W, typename A>
@@ -444,12 +460,16 @@ auto count_min_sketch<W,A>::deserialize(const void* bytes, size_t size, uint64_t
     throw std::invalid_argument("Incompatible seed hashes: " + std::to_string(seed_hash) + ", "
                                 + std::to_string(compute_seed_hash(seed)));
   }
-  count_min_sketch c(nhashes, nbuckets, seed, serial_version, allocator);
   const bool is_empty = (flags_byte & (1 << flags::IS_EMPTY)) > 0;
-  if (is_empty) { return c; } // sketch is empty, no need to read further.
+  // an empty image declares its table and carries none, so it gets a table of zeros
+  if (is_empty) return count_min_sketch(nhashes, nbuckets, seed, serial_version, allocator);
 
-  // preamble (already read) + total weight + table; nbuckets * nhashes < 2^30 was checked by the constructor
-  ensure_minimum_memory(size, PREAMBLE_LONGS_SHORT * sizeof(uint64_t) + sizeof(W) * (1 + c._sketch_array.size()));
+  // A non-empty image carries its table: check that the bytes hold it before the sketch allocates it.
+  // check_parameters() keeps nbuckets * nhashes below 2^30, so the size cannot wrap.
+  check_parameters(nhashes, nbuckets, serial_version);
+  ensure_minimum_memory(size, PREAMBLE_LONGS_SHORT * sizeof(uint64_t)
+      + sizeof(W) * (1 + static_cast<uint64_t>(nhashes) * nbuckets));
+  count_min_sketch c(nhashes, nbuckets, seed, serial_version, allocator);
 
   // Long 2 is the weight.
   W weight;

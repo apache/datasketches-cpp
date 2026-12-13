@@ -169,6 +169,10 @@ class ebpps_sample {
 
     static inline uint32_t random_idx(uint32_t max);
     static inline double next_double();
+    static uint32_t check_c(double c);
+
+    // the most items a new sample reserves room for
+    static const uint32_t MAX_INITIAL_RESERVATION = 4096;
 
     friend class const_iterator;
 };

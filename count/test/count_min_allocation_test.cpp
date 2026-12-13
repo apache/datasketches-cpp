@@ -26,6 +26,7 @@
 #include "count_min.hpp"
 #include "common_defs.hpp"
 #include "test_allocator.hpp"
+#include "stream_count_check.hpp"
 
 namespace datasketches {
 
@@ -167,6 +168,36 @@ TEST_CASE("CountMin sketch test allocator: hash seeds use the sketch's allocator
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("CountMin sketch: a table the image does not hold is not allocated", "[cm_sketch_alloc]") {
+  count_min_sketch_test_alloc c(3, 64, DEFAULT_SEED, alloc(0));
+  for (uint64_t i = 0; i < 10; ++i) c.update(i);
+  auto bytes = c.serialize();
+  // 3 rows of 300 million buckets is below the limit of 2^30 counters, and about 7 GB
+  const uint32_t num_buckets = 300000000;
+  std::memcpy(bytes.data() + 8, &num_buckets, sizeof(num_buckets));
+  test_allocator_limit limit(64LL << 20);
+
+  SECTION("from bytes") {
+    REQUIRE_THROWS_AS(count_min_sketch_test_alloc::deserialize(bytes.data(), bytes.size(), DEFAULT_SEED, alloc(0)),
+        std::out_of_range);
+  }
+  SECTION("from a stream") {
+    std::istringstream is(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()), std::ios::binary);
+    REQUIRE_THROWS_AS(count_min_sketch_test_alloc::deserialize(is, DEFAULT_SEED, alloc(0)), std::runtime_error);
+  }
+  REQUIRE(test_allocator_rejected == 0);
+}
+
+TEST_CASE("CountMin sketch: stream reader allocates as the data arrives", "[cm_sketch_alloc]") {
+  count_min_sketch_test_alloc c(3, 64, DEFAULT_SEED, alloc(0));
+  for (uint64_t i = 0; i < 10; ++i) c.update(i);
+  std::stringstream ss;
+  c.serialize(ss);
+  check_stream_counts(ss.str(), [](std::istream& is) {
+    count_min_sketch_test_alloc::deserialize(is, DEFAULT_SEED, alloc(0));
+  });
 }
 
 } // namespace datasketches

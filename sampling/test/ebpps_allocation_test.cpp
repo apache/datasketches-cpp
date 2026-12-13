@@ -24,7 +24,11 @@
 
 #include <catch2/catch.hpp>
 
+#include <cstring>
+#include <limits>
 #include <sstream>
+#include <string>
+#include <vector>
 
 // An allocator outside the datasketches namespace, as an application's would be: argument-dependent
 // lookup finds no swap() in its namespace.
@@ -144,6 +148,92 @@ TEST_CASE("ebpps: stream reader allocates as the data arrives", "[ebpps_sketch][
   std::istringstream is(image, std::ios::in | std::ios::binary);
   REQUIRE_THROWS(ebpps_test_sketch::deserialize(is, test_type_serde(), alloc(0)));
   REQUIRE(test_allocator_rejected == 0);
+}
+
+namespace {
+
+std::vector<uint8_t> ebpps_test_image(uint32_t k, int num_items) {
+  ebpps_test_sketch sketch(k, 0);
+  for (int i = 0; i < num_items; ++i) sketch.update(i, 1.0 + i);
+  const auto bytes = sketch.serialize(0, test_type_serde());
+  return std::vector<uint8_t>(bytes.begin(), bytes.end());
+}
+
+ebpps_test_sketch deserialize_ebpps(const std::vector<uint8_t>& bytes, bool stream) {
+  if (!stream) return ebpps_test_sketch::deserialize(bytes.data(), bytes.size(), test_type_serde(), alloc(0));
+  std::istringstream is(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()), std::ios::binary);
+  return ebpps_test_sketch::deserialize(is, test_type_serde(), alloc(0));
+}
+
+template<typename V>
+void write_at(std::vector<uint8_t>& bytes, size_t offset, V value) {
+  std::memcpy(&bytes[offset], &value, sizeof(value));
+}
+
+// writes value at offset and checks that the image is rejected
+template<typename V>
+void check_rejected(const std::vector<uint8_t>& image, size_t offset, V value, bool stream) {
+  CAPTURE(offset, value);
+  auto bytes = image;
+  write_at(bytes, offset, value);
+  REQUIRE_THROWS_AS(deserialize_ebpps(bytes, stream), std::invalid_argument);
+}
+
+// offsets in a non-empty image
+const size_t K_OFFSET = 4;
+const size_t N_OFFSET = 8;
+const size_t CUMULATIVE_WT_OFFSET = 16;
+const size_t WT_MAX_OFFSET = 24;
+const size_t RHO_OFFSET = 32;
+const size_t C_OFFSET = 40;
+
+} // namespace
+
+TEST_CASE("ebpps: bytes reader allocates no more than the image holds", "[ebpps_sketch][test_type]") {
+  check_byte_counts(ebpps_test_image(10, 100), [](const uint8_t* data, size_t size) {
+    ebpps_test_sketch::deserialize(data, size, test_type_serde(), alloc(0));
+  });
+  // k = 2^30 and C = 2^25 with the original items only
+  auto bytes = ebpps_test_image(10, 100);
+  write_at(bytes, K_OFFSET, uint32_t(1) << 30);
+  write_at(bytes, C_OFFSET, static_cast<double>(1 << 25));
+  test_allocator_limit limit(64LL << 20);
+  REQUIRE_THROWS_AS(deserialize_ebpps(bytes, false), std::out_of_range);
+  REQUIRE(test_allocator_rejected == 0);
+}
+
+TEST_CASE("ebpps: a new or empty sketch does not reserve all of a large k", "[ebpps_sketch][test_type]") {
+  test_allocator_limit limit(64LL << 20);
+  const uint32_t k = 1 << 30;
+  ebpps_test_sketch sketch(k, 0);
+  REQUIRE(test_allocator_rejected == 0);
+  const auto bytes = sketch.serialize(0, test_type_serde());
+  const std::vector<uint8_t> image(bytes.begin(), bytes.end());
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  const auto copy = deserialize_ebpps(image, stream);
+  REQUIRE(copy.is_empty());
+  REQUIRE(copy.get_k() == k);
+  REQUIRE(test_allocator_rejected == 0);
+}
+
+TEST_CASE("ebpps: deserialize checks the header and C", "[ebpps_sketch][test_type]") {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  const auto image = ebpps_test_image(10, 100);
+  for (bool stream: {false, true}) {
+    CAPTURE(stream);
+    REQUIRE_NOTHROW(deserialize_ebpps(image, stream));
+    check_rejected(image, N_OFFSET, uint64_t(0), stream); // n = 0 in a non-empty image
+    for (double value: {nan, -1.0, inf}) {
+      check_rejected(image, CUMULATIVE_WT_OFFSET, value, stream);
+      check_rejected(image, WT_MAX_OFFSET, value, stream);
+    }
+    for (double value: {nan, -0.5, 1.5, inf, -inf}) check_rejected(image, RHO_OFFSET, value, stream);
+    for (double value: {nan, -1.0, inf, 1e300}) check_rejected(image, C_OFFSET, value, stream);
+    // the sample holds about 10 items, more than C < k + 1 allows with k = 5
+    check_rejected(image, K_OFFSET, uint32_t(5), stream);
+  }
 }
 
 } // namespace datasketches
