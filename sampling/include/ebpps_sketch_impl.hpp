@@ -240,7 +240,9 @@ void ebpps_sketch<T, A>::internal_merge(O&& sk) {
   auto items = other_sample.get_full_items();
   for (size_t i = 0; i < items.size(); ++i) {
     // new_wt_max is pre-computed
-    const double new_cum_wt = cumulative_wt_ + avg_wt;
+    // in exact arithmetic the running total never exceeds the final one; the cap
+    // removes rounding error, which near the largest double could make it infinite
+    const double new_cum_wt = std::min(cumulative_wt_ + avg_wt, final_cum_wt);
     const double new_rho = std::min(1.0 / new_wt_max, k_ / new_cum_wt);
 
     if (cumulative_wt_ > 0.0)
@@ -258,7 +260,7 @@ void ebpps_sketch<T, A>::internal_merge(O&& sk) {
     double unused;
     const double other_c_frac = std::modf(other_sample.get_c(), &unused);
 
-    const double new_cum_wt = cumulative_wt_ + (other_c_frac * avg_wt);
+    const double new_cum_wt = std::min(cumulative_wt_ + (other_c_frac * avg_wt), final_cum_wt);
     const double new_rho = std::min(1.0 / new_wt_max, k_ / new_cum_wt);
 
     if (cumulative_wt_ > 0.0)
