@@ -144,6 +144,7 @@ void ebpps_sketch<T, A>::internal_update(FwdItem&& item, double weight) {
   }
 
   const double new_cum_wt = cumulative_wt_ + weight;
+  check_cumulative_weight(new_cum_wt);
   const double new_wt_max = std::max(wt_max_, weight);
   const double new_rho = std::min(1.0 / new_wt_max, k_ / new_cum_wt);
 
@@ -187,7 +188,9 @@ auto ebpps_sketch<T,A>::get_result() const -> result_type {
 template<typename T, typename A>
 void ebpps_sketch<T, A>::merge(ebpps_sketch<T, A>&& sk) {
   if (sk.get_cumulative_weight() == 0.0) return;
-  else if (sk.get_cumulative_weight() > get_cumulative_weight()) {
+  // check before swapping so that neither sketch changes if this throws
+  check_cumulative_weight(cumulative_wt_ + sk.cumulative_wt_);
+  if (sk.get_cumulative_weight() > get_cumulative_weight()) {
     // need to swap this with sk to merge smaller into larger
     std::swap(*this, sk);
   }
@@ -198,7 +201,9 @@ void ebpps_sketch<T, A>::merge(ebpps_sketch<T, A>&& sk) {
 template<typename T, typename A>
 void ebpps_sketch<T, A>::merge(const ebpps_sketch<T, A>& sk) {
   if (sk.get_cumulative_weight() == 0.0) return;
-  else if (sk.get_cumulative_weight() > get_cumulative_weight()) {
+  // check before swapping so that this sketch does not change if this throws
+  check_cumulative_weight(cumulative_wt_ + sk.cumulative_wt_);
+  if (sk.get_cumulative_weight() > get_cumulative_weight()) {
     // need to swap this with sk to merge, so make a copy, swap,
     // and use that to merge
     ebpps_sketch sk_copy(sk);
@@ -235,7 +240,9 @@ void ebpps_sketch<T, A>::internal_merge(O&& sk) {
   auto items = other_sample.get_full_items();
   for (size_t i = 0; i < items.size(); ++i) {
     // new_wt_max is pre-computed
-    const double new_cum_wt = cumulative_wt_ + avg_wt;
+    // in exact arithmetic the running total never exceeds the final one; the cap
+    // removes rounding error, which near the largest double could make it infinite
+    const double new_cum_wt = std::min(cumulative_wt_ + avg_wt, final_cum_wt);
     const double new_rho = std::min(1.0 / new_wt_max, k_ / new_cum_wt);
 
     if (cumulative_wt_ > 0.0)
@@ -253,7 +260,7 @@ void ebpps_sketch<T, A>::internal_merge(O&& sk) {
     double unused;
     const double other_c_frac = std::modf(other_sample.get_c(), &unused);
 
-    const double new_cum_wt = cumulative_wt_ + (other_c_frac * avg_wt);
+    const double new_cum_wt = std::min(cumulative_wt_ + (other_c_frac * avg_wt), final_cum_wt);
     const double new_rho = std::min(1.0 / new_wt_max, k_ / new_cum_wt);
 
     if (cumulative_wt_ > 0.0)
@@ -495,6 +502,13 @@ void ebpps_sketch<T, A>::check_header(uint64_t n, double cumulative_wt, double w
   // infinities are outside the range
   if (!(rho >= 0.0 && rho <= 1.0)) {
     throw std::invalid_argument("Possible corruption: rho must be from 0 to 1, but was " + std::to_string(rho));
+  }
+}
+
+template<typename T, typename A>
+void ebpps_sketch<T, A>::check_cumulative_weight(double cumulative_wt) {
+  if (std::isinf(cumulative_wt)) {
+    throw std::invalid_argument("The cumulative weight would exceed the largest finite double");
   }
 }
 

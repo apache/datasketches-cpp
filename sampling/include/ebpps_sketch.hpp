@@ -80,6 +80,8 @@ class ebpps_sketch {
      * the input string uses a compatible encoding (valid UTF-8).
      * @param item an item from a stream of items
      * @param weight the weight of the item
+     * @throws std::invalid_argument if the weight is negative or not finite,
+     * or if the cumulative weight would no longer be finite. The sketch is unchanged.
      */
     void update(const T& item, double weight = 1.0);
 
@@ -90,6 +92,8 @@ class ebpps_sketch {
      * the input string uses a compatible encoding (valid UTF-8).
      * @param item an item from a stream of items
      * @param weight the weight of the item
+     * @throws std::invalid_argument if the weight is negative or not finite,
+     * or if the cumulative weight would no longer be finite. The sketch is unchanged.
      */
     void update(T&& item, double weight = 1.0);
 
@@ -99,6 +103,8 @@ class ebpps_sketch {
      * If sketches contain strings, callers are responsible for ensuring that
      * both sketches were built using compatible string encodings.
      * @param sketch the sketch to merge into the current object
+     * @throws std::invalid_argument if the combined cumulative weight would not be finite.
+     * Neither sketch is changed.
      */
     void merge(const ebpps_sketch<T, A>& sketch);
 
@@ -108,6 +114,8 @@ class ebpps_sketch {
      * If sketches contain strings, callers are responsible for ensuring that
      * both sketches were built using compatible string encodings.
      * @param sketch the sketch to merge into the current object
+     * @throws std::invalid_argument if the combined cumulative weight would not be finite.
+     * Neither sketch is changed.
      */
     void merge(ebpps_sketch<T, A>&& sketch);
 
@@ -287,6 +295,7 @@ class ebpps_sketch {
     static void check_preamble_longs(uint8_t preamble_longs, uint8_t flags);
     static void check_header(uint64_t n, double cumulative_wt, double wt_max, double rho);
     static void check_c(double c, uint32_t k);
+    static void check_cumulative_weight(double cumulative_wt);
     static void check_family_and_serialization_version(uint8_t family_id, uint8_t ser_ver);
     static uint32_t validate_and_get_target_size(uint32_t preamble_longs, uint32_t k, uint64_t n);
 };

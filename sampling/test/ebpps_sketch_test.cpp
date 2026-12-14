@@ -30,6 +30,7 @@
 #include <cmath>
 #include <random>
 #include <stdexcept>
+#include <limits>
 
 #ifdef TEST_BINARY_INPUT_PATH
 static std::string testBinaryInputPath = TEST_BINARY_INPUT_PATH;
@@ -366,6 +367,89 @@ TEST_CASE("ebpps sketch: update with weights near the top of the double range", 
   // the heavier item is always kept
   auto result = sk.get_result();
   REQUIRE(std::find(result.begin(), result.end(), 2) != result.end());
+}
+
+TEST_CASE("ebpps sketch: update rejects a cumulative weight that is not finite", "[ebpps_sketch]") {
+  const double wt = 1e307;
+  ebpps_sketch<int> sk(10);
+  for (int i = 0; i < 17; ++i) sk.update(i, wt);
+  REQUIRE(std::isfinite(sk.get_cumulative_weight()));
+  const auto before = sk.serialize();
+
+  // the 18th item would make the cumulative weight infinite
+  REQUIRE_THROWS_AS(sk.update(17, wt), std::invalid_argument);
+  REQUIRE(sk.serialize() == before);
+  REQUIRE(sk.get_n() == 17);
+  REQUIRE(sk.get_c() == Approx(10).margin(EPS));
+  REQUIRE(sk.get_result().size() == 10);
+
+  // the sketch is still usable
+  sk.update(17, 1.0);
+  REQUIRE(sk.get_n() == 18);
+  REQUIRE(sk.get_result().size() == 10);
+}
+
+TEST_CASE("ebpps sketch: merge rejects a cumulative weight that is not finite", "[ebpps_sketch]") {
+  const double wt = 1e307;
+  ebpps_sketch<int> light(10);
+  ebpps_sketch<int> heavy(10);
+  for (int i = 0; i < 9; ++i) light.update(i, wt);
+  for (int i = 0; i < 12; ++i) heavy.update(100 + i, wt);
+  const auto light_bytes = light.serialize();
+  const auto heavy_bytes = heavy.serialize();
+
+  // both directions, since merge swaps the sketches when the other one is heavier
+  REQUIRE_THROWS_AS(light.merge(heavy), std::invalid_argument);
+  REQUIRE(light.serialize() == light_bytes);
+  REQUIRE_THROWS_AS(heavy.merge(light), std::invalid_argument);
+  REQUIRE(heavy.serialize() == heavy_bytes);
+
+  ebpps_sketch<int> heavy_copy(heavy);
+  REQUIRE_THROWS_AS(light.merge(std::move(heavy_copy)), std::invalid_argument);
+  REQUIRE(light.serialize() == light_bytes);
+  REQUIRE(heavy_copy.serialize() == heavy_bytes);
+
+  ebpps_sketch<int> light_copy(light);
+  REQUIRE_THROWS_AS(heavy.merge(std::move(light_copy)), std::invalid_argument);
+  REQUIRE(heavy.serialize() == heavy_bytes);
+  REQUIRE(light_copy.serialize() == light_bytes);
+
+  // sketches with different k: k is unchanged too
+  ebpps_sketch<int> small_k(5);
+  for (int i = 0; i < 9; ++i) small_k.update(300 + i, wt);
+  const auto small_k_bytes = small_k.serialize();
+  REQUIRE_THROWS_AS(heavy.merge(small_k), std::invalid_argument);
+  REQUIRE(heavy.get_k() == 10);
+  REQUIRE(heavy.serialize() == heavy_bytes);
+  REQUIRE_THROWS_AS(small_k.merge(heavy), std::invalid_argument);
+  REQUIRE(small_k.get_k() == 5);
+  REQUIRE(small_k.serialize() == small_k_bytes);
+
+  // a merge that stays finite still works
+  ebpps_sketch<int> small(10);
+  for (int i = 0; i < 5; ++i) small.update(200 + i, wt);
+  light.merge(small);
+  REQUIRE(light.get_n() == 14);
+  REQUIRE(light.get_cumulative_weight() == Approx(14 * wt).epsilon(EPS));
+}
+
+TEST_CASE("ebpps sketch: merge with a cumulative weight near the largest double", "[ebpps_sketch]") {
+  // the final total is finite, but without a cap the running total inside the merge
+  // can round past it to infinity, which would empty the sample
+  const double max = std::numeric_limits<double>::max();
+  ebpps_sketch<int> sk1(2);
+  ebpps_sketch<int> sk2(2);
+  sk1.update(1, max / 10 * 9);
+  for (int i = 0; i < 3; ++i) sk2.update(2 + i, max / 10 / 3);
+  const double total = sk1.get_cumulative_weight() + sk2.get_cumulative_weight();
+  REQUIRE(std::isfinite(total));
+  sk1.merge(sk2);
+  REQUIRE(sk1.get_n() == 4);
+  REQUIRE(sk1.get_cumulative_weight() == total);
+  // the heavy item limits C to total / max weight, and is always kept
+  REQUIRE(sk1.get_c() == Approx(total / (max / 10 * 9)).margin(EPS));
+  const auto result = sk1.get_result();
+  REQUIRE(std::find(result.begin(), result.end(), 1) != result.end());
 }
 
 TEST_CASE("ebpps sketch: serialize with header", "[ebpps_sketch]") {
