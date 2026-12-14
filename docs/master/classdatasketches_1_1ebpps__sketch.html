@@ -224,6 +224,12 @@ template&lt;typename T, typename A&gt; </div>
   </table>
   </dd>
 </dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">std::invalid_argument</td><td>if the weight is negative or not finite, or if the cumulative weight would no longer be finite. The sketch is unchanged. </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>
@@ -256,6 +262,12 @@ template&lt;typename T, typename A&gt; </div>
   </table>
   </dd>
 </dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">std::invalid_argument</td><td>if the weight is negative or not finite, or if the cumulative weight would no longer be finite. The sketch is unchanged. </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>
@@ -283,6 +295,12 @@ template&lt;typename T, typename A&gt; </div>
   </table>
   </dd>
 </dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">std::invalid_argument</td><td>if the combined cumulative weight would not be finite. Neither sketch is changed. </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>
@@ -307,6 +325,12 @@ template&lt;typename T, typename A&gt; </div>
 <p>This method takes an rvalue. If sketches contain strings, callers are responsible for ensuring that both sketches were built using compatible string encodings. </p><dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">sketch</td><td>the sketch to merge into the current object </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">std::invalid_argument</td><td>if the combined cumulative weight would not be finite. Neither sketch is changed. </td></tr>
   </table>
   </dd>
 </dl>
