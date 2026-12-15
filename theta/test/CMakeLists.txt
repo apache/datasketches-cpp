@@ -44,6 +44,7 @@ target_sources(theta_test
     theta_jaccard_similarity_test.cpp
     theta_setop_test.cpp
     bit_packing_test.cpp
+    theta_allocation_test.cpp
 )
 
 if (SERDE_COMPAT)
