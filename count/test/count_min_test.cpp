@@ -330,6 +330,26 @@ TEST_CASE("CountMin sketch: sink serialize-deserialize round trip", "[cm_sketch]
   check_sink_serialize(non_empty);
 }
 
+TEST_CASE("CountMin sketch: serialize to bytes matches the stream, with and without a header", "[cm_sketch]") {
+  count_min_sketch<uint64_t> empty(3, 5);
+  count_min_sketch<uint64_t> filled(3, 5);
+  for (uint64_t i = 0; i < 100; ++i) filled.update(i, i + 1);
+  for (const auto* c: {&empty, &filled}) {
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    c->serialize(s);
+    const std::string stream_bytes = s.str();
+    const auto bytes = c->serialize();
+    REQUIRE(bytes.size() == c->get_serialized_size_bytes());
+    REQUIRE(std::string(bytes.begin(), bytes.end()) == stream_bytes);
+
+    const unsigned header_size = 8;
+    const auto with_header = c->serialize(header_size);
+    REQUIRE(with_header.size() == header_size + c->get_serialized_size_bytes());
+    for (unsigned i = 0; i < header_size; ++i) REQUIRE(with_header[i] == 0);
+    REQUIRE(std::string(with_header.begin() + header_size, with_header.end()) == stream_bytes);
+  }
+}
+
 TEST_CASE("CountMin sketch: bytes deserialize truncated non-empty", "[cm_sketch]") {
   count_min_sketch<uint64_t> c(5, 64);
   for (uint64_t i = 0; i < 10; ++i) c.update(i, 10 * i * i);

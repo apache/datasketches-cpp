@@ -419,10 +419,13 @@ size_t count_min_sketch<W,A>::get_serialized_size_bytes() const {
 
 template<typename W, typename A>
 auto count_min_sketch<W,A>::serialize(unsigned header_size_bytes) const -> vector_bytes {
-  vector_bytes bytes(header_size_bytes + get_serialized_size_bytes(), 0, _allocator);
-  uint8_t *ptr = bytes.data() + header_size_bytes;
-  serialize_to([&ptr](const void* data, size_t size) {
-    ptr += copy_to_mem(data, ptr, size);
+  // append rather than write through bytes.data(): the bytes are the same, but gcc 13 (in the
+  // configuration CRAN uses for R packages) cannot prove the buffer is non-empty and warns about the raw writes
+  vector_bytes bytes(header_size_bytes, 0, _allocator);
+  bytes.reserve(header_size_bytes + get_serialized_size_bytes());
+  serialize_to([&bytes](const void* data, size_t size) {
+    const uint8_t* p = static_cast<const uint8_t*>(data);
+    bytes.insert(bytes.end(), p, p + size);
   });
 
   return bytes;
