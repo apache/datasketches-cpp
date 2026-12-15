@@ -1240,7 +1240,7 @@ TEST_CASE("kll sketch: deserialize rejects inconsistent levels", "[kll_sketch]")
   }
 
   SECTION("one level with n above the number of retained items") {
-    // nothing has been compacted with one level, so n must equal the number of retained items
+    // nothing has been compacted with one level, so every item has a weight of 1
     auto bytes = one_level.serialize();
     REQUIRE(bytes[num_levels_offset] == 1);
     const uint64_t n = one_level.get_num_retained() + 1;
@@ -1248,14 +1248,50 @@ TEST_CASE("kll sketch: deserialize rejects inconsistent levels", "[kll_sketch]")
     check_rejected(bytes);
   }
 
-  SECTION("n of 2^63 - 1 is accepted") {
+  SECTION("n above or below the total weight") {
+    // n is exactly the sum of the weights, 2^level, of the retained items
+    for (const int64_t delta : {1, -1}) {
+      auto bytes = three_levels.serialize();
+      const uint64_t n = three_levels.get_n() + delta;
+      std::memcpy(bytes.data() + n_offset, &n, sizeof(n));
+      check_rejected(bytes);
+    }
+  }
+
+  // 61 levels, the most a sketch can have: one item on each of levels 0 to 59 and
+  // top_items on level 60, so the total weight is 2^60 - 1 + top_items * 2^60
+  auto weighty_image = [&](uint32_t top_items) {
+    const uint8_t num_levels = 61;
+    const uint32_t num_items = num_levels - 1 + top_items;
     auto bytes = three_levels.serialize();
+    bytes.resize(levels_offset);
     const uint64_t n = kll_constants::MAX_N;
     std::memcpy(bytes.data() + n_offset, &n, sizeof(n));
-    REQUIRE(kll_sketch<int>::deserialize(bytes.data(), bytes.size()).get_n() == n);
+    bytes[num_levels_offset] = num_levels;
+    const uint32_t capacity = kll_helper::compute_total_capacity(8, 8, num_levels);
+    for (uint8_t lvl = 0; lvl < num_levels; ++lvl) {
+      bytes.resize(bytes.size() + sizeof(uint32_t));
+      put_u32(bytes, bytes.size() - sizeof(uint32_t), capacity - num_items + lvl);
+    }
+    for (uint32_t i = 0; i < num_items + 2; ++i) { // min, max and the items
+      const int item = static_cast<int>(i < 2 ? i * (num_items - 1) : i - 2);
+      bytes.resize(bytes.size() + sizeof(int));
+      std::memcpy(bytes.data() + bytes.size() - sizeof(int), &item, sizeof(int));
+    }
+    return bytes;
+  };
+
+  SECTION("n of 2^63 - 1 is accepted") {
+    const auto bytes = weighty_image(7);
+    REQUIRE(kll_sketch<int>::deserialize(bytes.data(), bytes.size()).get_n() == kll_constants::MAX_N);
     std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
     s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    REQUIRE(kll_sketch<int>::deserialize(s).get_n() == n);
+    REQUIRE(kll_sketch<int>::deserialize(s).get_n() == kll_constants::MAX_N);
+  }
+
+  SECTION("weights summing past 2^64") {
+    check_rejected(weighty_image(8)); // 2^63 + 2^60 - 1, above n
+    check_rejected(weighty_image(23)); // 2^64 + 2^63 - 1, which wraps to n in 64 bits
   }
 
   SECTION("zero levels") {

@@ -635,7 +635,7 @@ kll_sketch<T, C, A> kll_sketch<T, C, A>::deserialize(std::istream& is, const Ser
   }
   levels[num_levels] = capacity;
   check_levels(levels);
-  check_n(n, levels[num_levels] - levels[0], num_levels);
+  check_n(n, levels);
   optional<T> min_item;
   optional<T> max_item;
   if (!is_single_item) {
@@ -728,7 +728,7 @@ kll_sketch<T, C, A> kll_sketch<T, C, A>::deserialize(const void* bytes, size_t s
   }
   levels[num_levels] = capacity;
   check_levels(levels);
-  check_n(n, levels[num_levels] - levels[0], num_levels);
+  check_n(n, levels);
   optional<T> min_item;
   optional<T> max_item;
   if (!is_single_item) {
@@ -1135,26 +1135,31 @@ void kll_sketch<T, C, A>::check_family_id(uint8_t family_id) {
   }
 }
 
-// a sketch that is not empty retains at least one item, has n from 1 to kll_constants::MAX_N,
-// the cap that update() and merge() keep, and has n at least as large as the number of retained items,
-// each of which has a weight of at least 1. With a single level nothing has been compacted, so every
-// retained item has a weight of 1 and n is exactly the number of retained items
+// a sketch that is not empty retains at least one item and has n from 1 to kll_constants::MAX_N,
+// the cap that update() and merge() keep. Compaction keeps the total weight, so n is exactly the sum
+// of the retained items' weights, which are 2^level (the same invariant that merge() asserts).
+// Level sizes are below 2^32 and n below 2^63, so the sum is compared without forming it
 template<typename T, typename C, typename A>
-void kll_sketch<T, C, A>::check_n(uint64_t n, uint32_t num_retained, uint8_t num_levels) {
-  if (num_retained == 0) {
+void kll_sketch<T, C, A>::check_n(uint64_t n, const vector_u32& levels) {
+  if (levels.back() == levels.front()) {
     throw std::invalid_argument("Possible corruption: a sketch that is not empty retains no items");
   }
   if (n == 0 || n > kll_constants::MAX_N) {
     throw std::invalid_argument("Possible corruption: n must be from 1 to 2^63 - 1: " + std::to_string(n));
   }
-  if (n < num_retained) {
-    throw std::invalid_argument("Possible corruption: n " + std::to_string(n)
-        + " is less than the number of retained items " + std::to_string(num_retained));
+  const auto mismatch = [n]() {
+    return std::invalid_argument("Possible corruption: n " + std::to_string(n)
+        + " does not match the total weight of the retained items");
+  };
+  uint64_t remaining = n;
+  for (size_t lvl = 0; lvl + 1 < levels.size(); ++lvl) {
+    const uint64_t size = levels[lvl + 1] - levels[lvl];
+    if (size == 0) continue;
+    // at most 61 levels (see kll_helper::int_cap_aux), but the shifts below need lvl < 64
+    if (lvl >= 63 || size > (remaining >> lvl)) throw mismatch(); // the weights exceed n
+    remaining -= size << lvl;
   }
-  if (num_levels == 1 && n != num_retained) {
-    throw std::invalid_argument("Possible corruption: with one level, n " + std::to_string(n)
-        + " must equal the number of retained items " + std::to_string(num_retained));
-  }
+  if (remaining != 0) throw mismatch(); // the weights fall short of n
 }
 
 template<typename T, typename C, typename A>
