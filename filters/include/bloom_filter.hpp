@@ -617,6 +617,8 @@ private:
   bool internal_query(uint64_t h0, uint64_t h1) const;
 
   void update_num_bits_set(uint64_t num_bits_set);
+  // allocates a bit array of zeros for an on-heap filter that has none yet
+  void allocate_bit_array();
 
   Allocator allocator_;
   uint64_t seed_;

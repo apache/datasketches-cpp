@@ -70,9 +70,9 @@ bloom_filter_alloc<A>::bloom_filter_alloc(uint64_t num_bits, uint16_t num_hashes
     throw std::invalid_argument("Filter may not exceed " + std::to_string(MAX_FILTER_SIZE_BITS) + " bits");
   }
 
-  const uint64_t num_bytes = capacity_bits_ >> 3;
-  bit_array_ = AllocUint8(allocator_).allocate(num_bytes);
-  std::fill_n(bit_array_, num_bytes, 0);
+  // the bit array is allocated by the first update, invert, or union with a non-empty filter:
+  // until then every bit is 0
+  bit_array_ = nullptr;
   memory_ = nullptr;
 }
 
@@ -167,9 +167,12 @@ bloom_filter_alloc<A>::bloom_filter_alloc(const bloom_filter_alloc& other) :
   num_bits_set_(other.num_bits_set_)
 {
   if (is_owned_) {
-    const size_t num_bytes = capacity_bits_ >> 3;
-    bit_array_ = AllocUint8(allocator_).allocate(num_bytes);
-    std::copy_n(other.bit_array_, num_bytes, bit_array_);
+    bit_array_ = nullptr;
+    if (other.bit_array_ != nullptr) {
+      const size_t num_bytes = capacity_bits_ >> 3;
+      bit_array_ = AllocUint8(allocator_).allocate(num_bytes);
+      std::copy_n(other.bit_array_, num_bytes, bit_array_);
+    }
     memory_ = nullptr;
   } else {
     bit_array_ = other.bit_array_;
@@ -563,7 +566,17 @@ void bloom_filter_alloc<A>::reset() {
     throw std::logic_error("Cannot reset a read-only filter");
   }
   update_num_bits_set(0);
-  std::fill_n(bit_array_, capacity_bits_ >> 3, 0);
+  if (bit_array_ != nullptr) std::fill_n(bit_array_, capacity_bits_ >> 3, 0);
+}
+
+template<typename A>
+void bloom_filter_alloc<A>::allocate_bit_array() {
+  if (bit_array_ == nullptr) {
+    const uint64_t num_bytes = capacity_bits_ >> 3;
+    uint8_t* bit_array = AllocUint8(allocator_).allocate(num_bytes);
+    std::fill_n(bit_array, num_bytes, 0);
+    bit_array_ = bit_array;
+  }
 }
 
 template<typename A>
@@ -664,6 +677,7 @@ void bloom_filter_alloc<A>::internal_update(uint64_t h0, uint64_t h1) {
   if (is_read_only_) {
     throw std::logic_error("Cannot update a read-only filter");
   }
+  allocate_bit_array();
   const uint64_t num_bits = get_capacity();
   for (uint16_t i = 1; i <= num_hashes_; i++) {
     const uint64_t hash_index = ((h0 + i * h1) >> 1) % num_bits;
@@ -761,6 +775,7 @@ bool bloom_filter_alloc<A>::internal_query_and_update(uint64_t h0, uint64_t h1) 
   if (is_read_only_) {
     throw std::logic_error("Cannot update a read-only filter");
   }
+  allocate_bit_array();
   const uint64_t num_bits = get_capacity();
   bool value_exists = true;
   for (uint16_t i = 1; i <= num_hashes_; i++) {
@@ -883,6 +898,8 @@ void bloom_filter_alloc<A>::union_with(const bloom_filter_alloc& other) {
   if (!is_compatible(other)) {
     throw std::invalid_argument("Incompatible bloom filters");
   }
+  if (other.bit_array_ == nullptr) return; // every bit of other is 0
+  allocate_bit_array();
   uint64_t bits_set = bit_array_ops::union_with(bit_array_, other.bit_array_, capacity_bits_ >> 3);
   update_num_bits_set(bits_set);
 }
@@ -892,12 +909,19 @@ void bloom_filter_alloc<A>::intersect(const bloom_filter_alloc& other) {
   if (!is_compatible(other)) {
     throw std::invalid_argument("Incompatible bloom filters");
   }
+  if (bit_array_ == nullptr) return; // every bit of this is 0, and stays 0
+  if (other.bit_array_ == nullptr) { // every bit of other is 0
+    std::fill_n(bit_array_, capacity_bits_ >> 3, 0);
+    update_num_bits_set(0);
+    return;
+  }
   uint64_t bits_set = bit_array_ops::intersect(bit_array_, other.bit_array_, capacity_bits_ >> 3);
   update_num_bits_set(bits_set);
 }
 
 template<typename A>
 void bloom_filter_alloc<A>::invert() {
+  allocate_bit_array();
   uint64_t bits_set = bit_array_ops::invert(bit_array_, capacity_bits_ >> 3);
   update_num_bits_set(bits_set);
 }
@@ -927,7 +951,7 @@ string<A> bloom_filter_alloc<A>::to_string(bool print_filter) const {
       oss << i << ": ";
       for (uint64_t j = 0; j < 8; ++j) { // bytes w/in a block
         for (uint64_t b = 0; b < 8; ++b) { // bits w/in a byte
-          oss << ((bit_array_[i * 8 + j] & (1 << b)) ? "1" : "0");
+          oss << ((bit_array_ != nullptr && (bit_array_[i * 8 + j] & (1 << b))) ? "1" : "0");
         }
         oss << " ";
       }
