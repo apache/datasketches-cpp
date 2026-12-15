@@ -21,6 +21,7 @@
 #include <fstream>
 #include <sstream>
 #include <array>
+#include <cstring>
 
 #include <catch2/catch.hpp>
 
@@ -232,6 +233,83 @@ TEST_CASE("aod a-not-b: half overlap", "[tuple_sketch]") {
   array_of_doubles_a_not_b a_not_b;
   auto result = a_not_b.compute(update_sketch1, update_sketch2);
   REQUIRE(result.get_estimate() == Approx(500).margin(0.01));
+}
+
+TEST_CASE("aod sketch: deserialize checks the keys", "[tuple_sketch]") {
+  // flags at byte 4, theta at byte 8, number of entries at byte 16, keys from byte 24, then the values
+  const size_t flags_offset = 4;
+  const size_t theta_offset = 8;
+  const size_t keys_offset = 24;
+  const uint8_t is_empty_flag = 1 << 2;
+  using vector_bytes = compact_array_of_doubles_sketch::vector_bytes;
+  auto get_u64 = [](const vector_bytes& bytes, size_t offset) {
+    uint64_t value;
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    return value;
+  };
+  auto put_u64 = [](vector_bytes& bytes, size_t offset, uint64_t value) {
+    std::memcpy(bytes.data() + offset, &value, sizeof(value));
+  };
+  auto check_rejected = [](const vector_bytes& bytes) {
+    REQUIRE_THROWS_AS(compact_array_of_doubles_sketch::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    REQUIRE_THROWS_AS(compact_array_of_doubles_sketch::deserialize(s), std::invalid_argument);
+  };
+
+  auto update_sketch = update_array_of_doubles_sketch::builder(2).set_lg_k(5).build();
+  std::vector<double> values = {1, 2};
+  for (int i = 0; i < 1000; ++i) update_sketch.update(i, values);
+  REQUIRE(update_sketch.is_estimation_mode());
+  const auto ordered = update_sketch.compact(true).serialize();
+  const auto unordered = update_sketch.compact(false).serialize();
+  uint32_t num_entries;
+  std::memcpy(&num_entries, ordered.data() + 16, sizeof(num_entries));
+  REQUIRE(num_entries > 2);
+  const uint64_t theta = get_u64(ordered, theta_offset);
+  REQUIRE(compact_array_of_doubles_sketch::deserialize(ordered.data(), ordered.size()).get_num_retained() == num_entries);
+
+  SECTION("empty flag with entries") {
+    auto bytes = ordered;
+    bytes[flags_offset] |= is_empty_flag;
+    check_rejected(bytes);
+  }
+
+  SECTION("key of zero") {
+    for (const auto* image: {&ordered, &unordered}) {
+      auto bytes = *image;
+      put_u64(bytes, keys_offset, 0);
+      check_rejected(bytes);
+    }
+  }
+
+  SECTION("key equal to theta") {
+    for (const auto* image: {&ordered, &unordered}) {
+      auto bytes = *image;
+      put_u64(bytes, keys_offset + (num_entries - 1) * sizeof(uint64_t), theta);
+      check_rejected(bytes);
+    }
+  }
+
+  SECTION("theta above its maximum") {
+    auto bytes = ordered;
+    put_u64(bytes, theta_offset, theta_constants::MAX_THETA + 1);
+    check_rejected(bytes);
+  }
+
+  SECTION("ordered keys out of order") {
+    auto bytes = ordered;
+    const uint64_t first = get_u64(bytes, keys_offset);
+    put_u64(bytes, keys_offset, get_u64(bytes, keys_offset + sizeof(uint64_t)));
+    put_u64(bytes, keys_offset + sizeof(uint64_t), first);
+    check_rejected(bytes);
+  }
+
+  SECTION("duplicate keys in an ordered image") {
+    auto bytes = ordered;
+    put_u64(bytes, keys_offset + sizeof(uint64_t), get_u64(bytes, keys_offset));
+    check_rejected(bytes);
+  }
 }
 
 } /* namespace datasketches */

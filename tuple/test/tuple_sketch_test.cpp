@@ -19,6 +19,7 @@
 
 #include <iostream>
 #include <sstream>
+#include <cstring>
 #include <string>
 #include <tuple>
 #include <stdexcept>
@@ -494,6 +495,85 @@ TEST_CASE("tuple sketch: deserialize bounds-checks each entry key", "[tuple_sket
   auto bytes = update_sketch.compact().serialize();
   REQUIRE_THROWS_AS(compact_tuple_sketch<double>::deserialize(bytes.data(), bytes.size()),
                     std::out_of_range);
+}
+
+TEST_CASE("tuple sketch: deserialize checks the keys", "[tuple_sketch]") {
+  // estimation mode image: 3 preamble longs, theta at byte 16, then each entry is an 8-byte key and a 4-byte float
+  const size_t theta_offset = 16;
+  const size_t entries_offset = 24;
+  const size_t stride = sizeof(uint64_t) + sizeof(float);
+  using vector_bytes = compact_tuple_sketch<float>::vector_bytes;
+  auto get_u64 = [](const vector_bytes& bytes, size_t offset) {
+    uint64_t value;
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    return value;
+  };
+  auto put_u64 = [](vector_bytes& bytes, size_t offset, uint64_t value) {
+    std::memcpy(bytes.data() + offset, &value, sizeof(value));
+  };
+  auto check_rejected = [](const vector_bytes& bytes) {
+    REQUIRE_THROWS_AS(compact_tuple_sketch<float>::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    REQUIRE_THROWS_AS(compact_tuple_sketch<float>::deserialize(s), std::invalid_argument);
+  };
+
+  auto update_sketch = update_tuple_sketch<float>::builder().set_lg_k(5).build();
+  for (int i = 0; i < 1000; ++i) update_sketch.update(i, 1.0f);
+  REQUIRE(update_sketch.is_estimation_mode());
+  const auto ordered = update_sketch.compact(true).serialize();
+  const auto unordered = update_sketch.compact(false).serialize();
+  REQUIRE(ordered[0] == 3);
+  const size_t num_entries = (ordered.size() - entries_offset) / stride;
+  REQUIRE(num_entries > 2);
+  const uint64_t theta = get_u64(ordered, theta_offset);
+  REQUIRE(compact_tuple_sketch<float>::deserialize(ordered.data(), ordered.size()).get_num_retained() == num_entries);
+  REQUIRE(compact_tuple_sketch<float>::deserialize(unordered.data(), unordered.size()).get_num_retained() == num_entries);
+
+  SECTION("key of zero") {
+    for (const auto* image: {&ordered, &unordered}) {
+      auto bytes = *image;
+      put_u64(bytes, entries_offset, 0);
+      check_rejected(bytes);
+    }
+  }
+
+  SECTION("key equal to theta") {
+    for (const auto* image: {&ordered, &unordered}) {
+      auto bytes = *image;
+      put_u64(bytes, entries_offset + (num_entries - 1) * stride, theta);
+      check_rejected(bytes);
+    }
+  }
+
+  SECTION("theta above its maximum") {
+    auto bytes = ordered;
+    put_u64(bytes, theta_offset, theta_constants::MAX_THETA + 1);
+    check_rejected(bytes);
+  }
+
+  SECTION("ordered keys out of order") {
+    auto bytes = ordered;
+    const uint64_t first = get_u64(bytes, entries_offset);
+    put_u64(bytes, entries_offset, get_u64(bytes, entries_offset + stride));
+    put_u64(bytes, entries_offset + stride, first);
+    check_rejected(bytes);
+  }
+
+  SECTION("duplicate keys in an ordered image") {
+    auto bytes = ordered;
+    put_u64(bytes, entries_offset + stride, get_u64(bytes, entries_offset));
+    check_rejected(bytes);
+  }
+
+  SECTION("an unordered image is not checked for duplicates, but sorting and re-reading it is") {
+    auto bytes = unordered;
+    put_u64(bytes, entries_offset + stride, get_u64(bytes, entries_offset));
+    auto sketch = compact_tuple_sketch<float>::deserialize(bytes.data(), bytes.size());
+    REQUIRE(sketch.get_num_retained() == num_entries);
+    compact_tuple_sketch<float> sorted(sketch, true);
+    check_rejected(sorted.serialize());
+  }
 }
 
 TEST_CASE("tuple sketch: serialize with a header", "[tuple_sketch]") {

@@ -655,6 +655,7 @@ protected:
   static const uint64_t EMPTY_SKETCH_TEST = 0x00000E0001090301ULL;
   static_assert((EMPTY_SKETCH_TEST & ~EMPTY_SKETCH_MASK) == 0, "EMPTY_SKETCH_TEST must lie within EMPTY_SKETCH_MASK");
   static void check_empty_v3(uint64_t pre0);
+  void check_entries() const;
 
   template<typename E, typename EK, typename P, typename S, typename CS, typename A> friend class theta_union_base;
   template<typename E, typename EK, typename P, typename S, typename CS, typename A> friend class theta_intersection_base;

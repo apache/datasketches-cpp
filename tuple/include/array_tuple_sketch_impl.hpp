@@ -175,7 +175,9 @@ compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, A
   if (!is.good()) throw std::runtime_error("error reading from std::istream");
   const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
   const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  return compact_array_tuple_sketch<Array, Allocator>(is_empty, is_ordered, seed_hash, theta, std::move(entries), num_values);
+  compact_array_tuple_sketch<Array, Allocator> sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries), num_values);
+  sketch.check_entries();
+  return sketch;
 }
 
 template<typename Array, typename Allocator>
@@ -221,7 +223,9 @@ compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, A
   }
   const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
   const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  return compact_array_tuple_sketch<Array, Allocator>(is_empty, is_ordered, seed_hash, theta, std::move(entries), num_values);
+  compact_array_tuple_sketch<Array, Allocator> sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries), num_values);
+  sketch.check_entries();
+  return sketch;
 }
 
 } /* namespace datasketches */
