@@ -1239,6 +1239,15 @@ TEST_CASE("kll sketch: deserialize rejects inconsistent levels", "[kll_sketch]")
     check_rejected(bytes);
   }
 
+  SECTION("one level with n above the number of retained items") {
+    // nothing has been compacted with one level, so n must equal the number of retained items
+    auto bytes = one_level.serialize();
+    REQUIRE(bytes[num_levels_offset] == 1);
+    const uint64_t n = one_level.get_num_retained() + 1;
+    std::memcpy(bytes.data() + n_offset, &n, sizeof(n));
+    check_rejected(bytes);
+  }
+
   SECTION("n of 2^63 - 1 is accepted") {
     auto bytes = three_levels.serialize();
     const uint64_t n = kll_constants::MAX_N;
