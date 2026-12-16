@@ -1021,4 +1021,131 @@ TEST_CASE("theta sketch: stream reader allocates as the data arrives", "[theta_s
   }
 }
 
+TEST_CASE("theta sketch: deserialize checks the entries", "[theta_sketch]") {
+  // estimation mode image, version 3: 3 preamble longs, theta at byte 16, entries from byte 24
+  const size_t theta_offset = 16;
+  const size_t entries_offset = 24;
+  auto get_u64 = [](const std::vector<uint8_t>& bytes, size_t offset) {
+    uint64_t value;
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    return value;
+  };
+  auto put_u64 = [](std::vector<uint8_t>& bytes, size_t offset, uint64_t value) {
+    std::memcpy(bytes.data() + offset, &value, sizeof(value));
+  };
+  auto from_stream = [](const std::vector<uint8_t>& bytes) {
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return compact_theta_sketch::deserialize(s);
+  };
+  auto check_rejected = [&from_stream](const std::vector<uint8_t>& bytes) {
+    REQUIRE_THROWS_AS(compact_theta_sketch::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+    REQUIRE_THROWS_AS(from_stream(bytes), std::invalid_argument);
+  };
+
+  auto update_sketch = update_theta_sketch::builder().set_lg_k(5).build();
+  for (int i = 0; i < 1000; ++i) update_sketch.update(i);
+  REQUIRE(update_sketch.is_estimation_mode());
+  const auto ordered = update_sketch.compact(true).serialize();
+  const auto unordered = update_sketch.compact(false).serialize();
+  REQUIRE(ordered[0] == 3);
+  const size_t num_entries = (ordered.size() - entries_offset) / sizeof(uint64_t);
+  REQUIRE(num_entries > 2);
+  const uint64_t theta = get_u64(ordered, theta_offset);
+  const size_t last_offset = entries_offset + (num_entries - 1) * sizeof(uint64_t);
+
+  // valid images are accepted by both readers
+  REQUIRE(compact_theta_sketch::deserialize(ordered.data(), ordered.size()).get_num_retained() == num_entries);
+  REQUIRE(from_stream(unordered).get_num_retained() == num_entries);
+
+  SECTION("entry of zero") {
+    for (const auto* image: {&ordered, &unordered}) {
+      auto bytes = *image;
+      put_u64(bytes, entries_offset, 0);
+      check_rejected(bytes);
+    }
+  }
+
+  SECTION("entry equal to theta") {
+    for (const auto* image: {&ordered, &unordered}) {
+      auto bytes = *image;
+      put_u64(bytes, last_offset, theta);
+      check_rejected(bytes);
+    }
+  }
+
+  SECTION("theta above its maximum") {
+    auto bytes = ordered;
+    put_u64(bytes, theta_offset, theta_constants::MAX_THETA + 1);
+    check_rejected(bytes);
+  }
+
+  SECTION("ordered entries out of order") {
+    auto bytes = ordered;
+    const uint64_t first = get_u64(bytes, entries_offset);
+    put_u64(bytes, entries_offset, get_u64(bytes, entries_offset + sizeof(uint64_t)));
+    put_u64(bytes, entries_offset + sizeof(uint64_t), first);
+    check_rejected(bytes);
+  }
+
+  SECTION("compressed image with an entry at or above theta") {
+    const auto compressed = update_sketch.compact(true).serialize_compressed();
+    REQUIRE(compressed[1] == 4);
+    // version 4 estimation mode: theta at byte 8; lower it to the first entry
+    auto bytes = compressed;
+    put_u64(bytes, 8, get_u64(ordered, entries_offset));
+    check_rejected(bytes);
+  }
+
+  SECTION("both readers take a compressed image as ordered and not empty, whatever its flags") {
+    // version 4 is written only for ordered sketches with entries, and the bytes reader ignores its flags
+    const auto compressed = update_sketch.compact(true).serialize_compressed();
+    REQUIRE(compressed[1] == 4);
+    const size_t flags_offset = 5;
+    // the writer sets the flags correctly, but older readers never required them, so neither do these
+    REQUIRE(compressed[flags_offset] == ((1 << 1) | (1 << 3) | (1 << 4))); // READ_ONLY, COMPACT, ORDERED
+    std::stringstream written(std::ios::in | std::ios::out | std::ios::binary);
+    update_sketch.compact(true).serialize_compressed(written);
+    REQUIRE(written.str()[flags_offset] == compressed[flags_offset]);
+    auto unordered_flag = compressed;
+    unordered_flag[flags_offset] &= ~(1 << 4); // IS_ORDERED
+    auto empty_flag = compressed;
+    empty_flag[flags_offset] |= 1 << 2; // IS_EMPTY
+    for (const auto* image: {&unordered_flag, &empty_flag}) {
+      const auto from_bytes = compact_theta_sketch::deserialize(image->data(), image->size());
+      const auto streamed = from_stream(*image);
+      REQUIRE(from_bytes.is_ordered());
+      REQUIRE(streamed.is_ordered());
+      REQUIRE_FALSE(from_bytes.is_empty());
+      REQUIRE_FALSE(streamed.is_empty());
+      REQUIRE(streamed.get_num_retained() == num_entries);
+      REQUIRE_THROWS_AS(compact_theta_sketch::deserialize(image->data(), image->size(), DEFAULT_SEED + 1), std::invalid_argument);
+      std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+      s.write(reinterpret_cast<const char*>(image->data()), image->size());
+      REQUIRE_THROWS_AS(compact_theta_sketch::deserialize(s, DEFAULT_SEED + 1), std::invalid_argument);
+    }
+  }
+
+  SECTION("duplicate entries in an ordered image") {
+    auto bytes = ordered;
+    put_u64(bytes, entries_offset + sizeof(uint64_t), get_u64(bytes, entries_offset));
+    check_rejected(bytes);
+  }
+
+  SECTION("an unordered image is not checked for duplicates, but sorting and re-reading it is") {
+    auto bytes = unordered;
+    put_u64(bytes, entries_offset + sizeof(uint64_t), get_u64(bytes, entries_offset));
+    auto sketch = compact_theta_sketch::deserialize(bytes.data(), bytes.size());
+    REQUIRE(sketch.get_num_retained() == num_entries);
+    compact_theta_sketch sorted(sketch, true);
+    check_rejected(sorted.serialize());
+    const auto compressed = sorted.serialize_compressed();
+    REQUIRE(compressed[1] == 4);
+    check_rejected(compressed);
+    auto unordered_flag = compressed;
+    unordered_flag[5] &= ~(1 << 4); // IS_ORDERED: still checked as ordered
+    check_rejected(unordered_flag);
+  }
+}
+
 } /* namespace datasketches */

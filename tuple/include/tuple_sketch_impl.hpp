@@ -534,7 +534,9 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(std::istream&
   }
   if (!is.good()) throw std::runtime_error("error reading from std::istream");
   const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  return compact_tuple_sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries));
+  compact_tuple_sketch sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries));
+  sketch.check_entries();
+  return sketch;
 }
 
 template<typename S, typename A>
@@ -608,7 +610,36 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(const void* b
     }
   }
   const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  return compact_tuple_sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries));
+  compact_tuple_sketch sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries));
+  sketch.check_entries();
+  return sketch;
+}
+
+// As for compact Theta sketches: theta is at most MAX_THETA, an empty sketch has no entries, every key
+// is in (0, theta), and the keys of an ordered sketch are strictly increasing, which also rules out
+// duplicates. An unordered sketch is not checked for duplicates, since that would need a sort or a hash table.
+template<typename S, typename A>
+void compact_tuple_sketch<S, A>::check_entries() const {
+  if (theta_ > theta_constants::MAX_THETA) {
+    throw std::invalid_argument("Possible corruption: theta " + std::to_string(theta_) + " exceeds its maximum");
+  }
+  if (entries_.empty()) return;
+  if (is_empty_) throw std::invalid_argument("Possible corruption: an empty sketch has entries");
+  bool bad;
+  if (is_ordered_) {
+    bad = entries_.front().first == 0 || entries_.back().first >= theta_;
+    for (size_t i = 1; i < entries_.size(); ++i) bad |= entries_[i].first <= entries_[i - 1].first;
+  } else {
+    // key - 1 < theta - 1 is 0 < key < theta in one unsigned comparison when theta > 0
+    bad = theta_ == 0;
+    const uint64_t limit = theta_ - 1;
+    for (const auto& entry: entries_) bad |= entry.first - 1 >= limit;
+  }
+  if (bad) {
+    throw std::invalid_argument(is_ordered_
+        ? "Possible corruption: the keys of an ordered sketch are not strictly increasing within (0, theta)"
+        : "Possible corruption: a key is not in (0, theta)");
+  }
 }
 
 template<typename S, typename A>

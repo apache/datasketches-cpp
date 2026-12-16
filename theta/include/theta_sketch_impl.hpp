@@ -446,6 +446,36 @@ bool compact_theta_sketch_alloc<A>::is_single_item() const {
   return entries_.size() == 1 && !this->is_estimation_mode();
 }
 
+// A compact sketch holds distinct hashes in (0, theta), with theta at most MAX_THETA, and an empty sketch
+// holds none. The entries of an ordered sketch are strictly increasing, which also rules out duplicates;
+// an unordered sketch is not checked for duplicates, since that would need a sort or a hash table.
+// The loops accumulate a flag instead of branching on each entry, so the compiler can vectorize them.
+template<typename A>
+void compact_theta_sketch_alloc<A>::check_entries() const {
+  if (theta_ > theta_constants::MAX_THETA) {
+    throw std::invalid_argument("Possible corruption: theta " + std::to_string(theta_) + " exceeds its maximum");
+  }
+  if (entries_.empty()) return;
+  if (is_empty_) throw std::invalid_argument("Possible corruption: an empty sketch has entries");
+  const size_t n = entries_.size();
+  const uint64_t* e = entries_.data();
+  bool bad;
+  if (is_ordered_) {
+    bad = e[0] == 0 || e[n - 1] >= theta_;
+    for (size_t i = 1; i < n; ++i) bad |= e[i] <= e[i - 1];
+  } else {
+    // e - 1 < theta - 1 is 0 < e < theta in one unsigned comparison when theta > 0
+    bad = theta_ == 0;
+    const uint64_t limit = theta_ - 1;
+    for (size_t i = 0; i < n; ++i) bad |= e[i] - 1 >= limit;
+  }
+  if (bad) {
+    throw std::invalid_argument(is_ordered_
+        ? "Possible corruption: the entries of an ordered sketch are not strictly increasing within (0, theta)"
+        : "Possible corruption: an entry is not in (0, theta)");
+  }
+}
+
 template<typename A>
 bool compact_theta_sketch_alloc<A>::is_suitable_for_compression() const {
   if (!this->is_ordered() || entries_.size() == 0 ||
@@ -592,18 +622,22 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize(std::is
   const auto serial_version = read<uint8_t>(is);
   const auto type = read<uint8_t>(is);
   checker<true>::check_sketch_type(type, SKETCH_TYPE);
-  switch (serial_version) {
-    case 4:
-      return deserialize_v4(preamble_longs, is, seed, allocator);
-    case 3:
-      return deserialize_v3(preamble_longs, is, seed, allocator);
-    case 1:
-      return deserialize_v1(preamble_longs, is, seed, allocator);
-    case 2:
-      return deserialize_v2(preamble_longs, is, seed, allocator);
-    default:
-      throw std::invalid_argument("unexpected sketch serialization version " + std::to_string(serial_version));
-  }
+  compact_theta_sketch_alloc sketch = [&]() -> compact_theta_sketch_alloc {
+    switch (serial_version) {
+      case 4:
+        return deserialize_v4(preamble_longs, is, seed, allocator);
+      case 3:
+        return deserialize_v3(preamble_longs, is, seed, allocator);
+      case 1:
+        return deserialize_v1(preamble_longs, is, seed, allocator);
+      case 2:
+        return deserialize_v2(preamble_longs, is, seed, allocator);
+      default:
+        throw std::invalid_argument("unexpected sketch serialization version " + std::to_string(serial_version));
+    }
+  }();
+  sketch.check_entries();
+  return sketch;
 }
 
 template<typename A>
@@ -715,10 +749,9 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v4(
   compact_theta_sketch_parser<true>::check_v4_entry_bits(entry_bits);
   const auto num_entries_bytes = read<uint8_t>(is);
   compact_theta_sketch_parser<true>::check_v4_num_entries_bytes(num_entries_bytes);
-  const auto flags_byte = read<uint8_t>(is);
+  read<uint8_t>(is); // flags: like the bytes parser, take a version 4 sketch as ordered and not empty
   const auto seed_hash = read<uint16_t>(is);
-  const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
-  if (!is_empty) checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
+  checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
   uint64_t theta = theta_constants::MAX_THETA;
   if (preamble_longs > 1) theta = read<uint64_t>(is);
   uint32_t num_entries = 0;
@@ -752,8 +785,7 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v4(
     entries[i] += previous;
     previous = entries[i];
   }
-  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  return compact_theta_sketch_alloc(is_empty, is_ordered, seed_hash, theta, std::move(entries));
+  return compact_theta_sketch_alloc(false, true, seed_hash, theta, std::move(entries));
 }
 
 template<typename A>
@@ -761,8 +793,10 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize(const v
   auto data = compact_theta_sketch_parser<true>::parse(bytes, size, seed, false);
   if (data.entry_bits == 64) { // versions 1 to 3
     const uint64_t* entries = reinterpret_cast<const uint64_t*>(data.entries_start_ptr);
-    return compact_theta_sketch_alloc(data.is_empty, data.is_ordered, data.seed_hash, data.theta,
+    compact_theta_sketch_alloc sketch(data.is_empty, data.is_ordered, data.seed_hash, data.theta,
         std::vector<uint64_t, A>(entries, entries + data.num_entries, allocator));
+    sketch.check_entries();
+    return sketch;
   } else { // version 4
     std::vector<uint64_t, A> entries(data.num_entries, 0, allocator);
     const uint8_t* ptr = reinterpret_cast<const uint8_t*>(data.entries_start_ptr);
@@ -783,7 +817,9 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize(const v
       entries[i] += previous;
       previous = entries[i];
     }
-    return compact_theta_sketch_alloc(data.is_empty, data.is_ordered, data.seed_hash, data.theta, std::move(entries));
+    compact_theta_sketch_alloc sketch(data.is_empty, data.is_ordered, data.seed_hash, data.theta, std::move(entries));
+    sketch.check_entries();
+    return sketch;
   }
 }
 

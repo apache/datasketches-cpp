@@ -517,6 +517,7 @@ private:
   uint8_t get_preamble_longs(bool compressed) const;
   bool is_single_item() const;
   bool is_suitable_for_compression() const;
+  void check_entries() const;
   uint8_t compute_entry_bits() const;
   uint8_t get_num_entries_bytes() const;
   size_t get_compressed_serialized_size_bytes(uint8_t entry_bits, uint8_t num_entries_bytes) const;

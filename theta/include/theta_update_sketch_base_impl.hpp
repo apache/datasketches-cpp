@@ -258,20 +258,25 @@ void theta_update_sketch_base<EN, EK, A>::trim() {
 template<typename EN, typename EK, typename A>
 void theta_update_sketch_base<EN, EK, A>::reset() {
   const size_t cur_size = 1ULL << lg_cur_size_;
+  const uint8_t starting_lg_size = theta_build_helper<true>::starting_sub_multiple(
+      lg_nom_size_ + 1, theta_constants::MIN_LG_ARR, static_cast<uint8_t>(rf_));
+  // allocate the new table before changing anything, so that the sketch is unchanged if this throws
+  EN* new_entries = nullptr;
+  const size_t new_size = 1ULL << starting_lg_size;
+  if (starting_lg_size != lg_cur_size_) {
+    new_entries = allocator_.allocate(new_size);
+    for (size_t i = 0; i < new_size; ++i) EK()(new_entries[i]) = 0;
+  }
   for (size_t i = 0; i < cur_size; ++i) {
     if (EK()(entries_[i]) != 0) {
       entries_[i].~EN();
       EK()(entries_[i]) = 0;
     }
   }
-  const uint8_t starting_lg_size = theta_build_helper<true>::starting_sub_multiple(
-      lg_nom_size_ + 1, theta_constants::MIN_LG_ARR, static_cast<uint8_t>(rf_));
-  if (starting_lg_size != lg_cur_size_) {
+  if (new_entries != nullptr) {
     allocator_.deallocate(entries_, cur_size);
+    entries_ = new_entries;
     lg_cur_size_ = starting_lg_size;
-    const size_t new_size = 1ULL << starting_lg_size;
-    entries_ = allocator_.allocate(new_size);
-    for (size_t i = 0; i < new_size; ++i) EK()(entries_[i]) = 0;
   }
   num_entries_ = 0;
   theta_ = theta_build_helper<true>::starting_theta_from_p(p_);
