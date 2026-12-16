@@ -749,10 +749,9 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v4(
   compact_theta_sketch_parser<true>::check_v4_entry_bits(entry_bits);
   const auto num_entries_bytes = read<uint8_t>(is);
   compact_theta_sketch_parser<true>::check_v4_num_entries_bytes(num_entries_bytes);
-  const auto flags_byte = read<uint8_t>(is);
+  read<uint8_t>(is); // flags: like the bytes parser, take a version 4 sketch as ordered and not empty
   const auto seed_hash = read<uint16_t>(is);
-  const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
-  if (!is_empty) checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
+  checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
   uint64_t theta = theta_constants::MAX_THETA;
   if (preamble_longs > 1) theta = read<uint64_t>(is);
   uint32_t num_entries = 0;
@@ -786,8 +785,7 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v4(
     entries[i] += previous;
     previous = entries[i];
   }
-  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  return compact_theta_sketch_alloc(is_empty, is_ordered, seed_hash, theta, std::move(entries));
+  return compact_theta_sketch_alloc(false, true, seed_hash, theta, std::move(entries));
 }
 
 template<typename A>

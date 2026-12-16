@@ -1097,6 +1097,35 @@ TEST_CASE("theta sketch: deserialize checks the entries", "[theta_sketch]") {
     check_rejected(bytes);
   }
 
+  SECTION("both readers take a compressed image as ordered and not empty, whatever its flags") {
+    // version 4 is written only for ordered sketches with entries, and the bytes reader ignores its flags
+    const auto compressed = update_sketch.compact(true).serialize_compressed();
+    REQUIRE(compressed[1] == 4);
+    const size_t flags_offset = 5;
+    // the writer sets the flags correctly, but older readers never required them, so neither do these
+    REQUIRE(compressed[flags_offset] == ((1 << 1) | (1 << 3) | (1 << 4))); // READ_ONLY, COMPACT, ORDERED
+    std::stringstream written(std::ios::in | std::ios::out | std::ios::binary);
+    update_sketch.compact(true).serialize_compressed(written);
+    REQUIRE(written.str()[flags_offset] == compressed[flags_offset]);
+    auto unordered_flag = compressed;
+    unordered_flag[flags_offset] &= ~(1 << 4); // IS_ORDERED
+    auto empty_flag = compressed;
+    empty_flag[flags_offset] |= 1 << 2; // IS_EMPTY
+    for (const auto* image: {&unordered_flag, &empty_flag}) {
+      const auto from_bytes = compact_theta_sketch::deserialize(image->data(), image->size());
+      const auto streamed = from_stream(*image);
+      REQUIRE(from_bytes.is_ordered());
+      REQUIRE(streamed.is_ordered());
+      REQUIRE_FALSE(from_bytes.is_empty());
+      REQUIRE_FALSE(streamed.is_empty());
+      REQUIRE(streamed.get_num_retained() == num_entries);
+      REQUIRE_THROWS_AS(compact_theta_sketch::deserialize(image->data(), image->size(), DEFAULT_SEED + 1), std::invalid_argument);
+      std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+      s.write(reinterpret_cast<const char*>(image->data()), image->size());
+      REQUIRE_THROWS_AS(compact_theta_sketch::deserialize(s, DEFAULT_SEED + 1), std::invalid_argument);
+    }
+  }
+
   SECTION("duplicate entries in an ordered image") {
     auto bytes = ordered;
     put_u64(bytes, entries_offset + sizeof(uint64_t), get_u64(bytes, entries_offset));
@@ -1113,6 +1142,9 @@ TEST_CASE("theta sketch: deserialize checks the entries", "[theta_sketch]") {
     const auto compressed = sorted.serialize_compressed();
     REQUIRE(compressed[1] == 4);
     check_rejected(compressed);
+    auto unordered_flag = compressed;
+    unordered_flag[5] &= ~(1 << 4); // IS_ORDERED: still checked as ordered
+    check_rejected(unordered_flag);
   }
 }
 
