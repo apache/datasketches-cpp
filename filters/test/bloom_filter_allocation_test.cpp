@@ -242,7 +242,7 @@ TEST_CASE("bloom filter: an empty filter behaves as an updated and reset one", "
   test_allocator_total_bytes = 0;
   {
     const uint64_t num_bits = 1024;
-    auto make_empty = []() { return bloom_filter_test_alloc::builder::create_by_size(num_bits, 3, 1234, alloc(0)); };
+    auto make_empty = [&]() { return bloom_filter_test_alloc::builder::create_by_size(num_bits, 3, 1234, alloc(0)); };
     // the image of a filter after its bit count is brought up to date, so that dirty and clean filters compare
     auto image = [](const bloom_filter_test_alloc& filter) {
       auto copy = filter;
