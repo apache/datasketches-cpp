@@ -280,7 +280,8 @@ public:
 
   /**
    * Iterator pointing to the first item in the sketch.
-   * If the sketch is empty, the returned iterator must not be dereferenced or incremented.
+   * If the sketch is empty, the returned iterator must not be dereferenced or incremented:
+   * an empty sketch may not have allocated its table yet, and then begin() == end().
    * @return iterator pointing to the first item in the sketch
    */
   const_iterator begin() const;
@@ -431,6 +432,8 @@ private:
    */
   static void check_header_validity(uint8_t preamble_longs, uint8_t serial_version, uint8_t family_id);
   static void check_parameters(uint8_t num_hashes, uint32_t num_buckets, uint8_t serial_version);
+  // allocates the table of num_hashes * num_buckets zeros if there is none yet
+  void allocate_table();
 
   /*
    * Compute the hash locations for an input item

@@ -154,8 +154,11 @@ TEST_CASE("bloom filter: allocation failure propagates std::bad_alloc", "[bloom_
   const uint16_t num_hashes = 3;
   const uint64_t seed = 1234;
 
-  REQUIRE_THROWS_AS(throwing_filter::builder::create_by_size(num_bits, num_hashes, seed, allocator),
-                    std::bad_alloc);
+  // the bit array is allocated by the first update, not by the constructor
+  auto lazy = throwing_filter::builder::create_by_size(num_bits, num_hashes, seed, allocator);
+  REQUIRE_THROWS_AS(lazy.update(1), std::bad_alloc);
+  REQUIRE(lazy.is_empty());
+  REQUIRE_FALSE(lazy.query(1));
 
   auto bf = bloom_filter::builder::create_by_size(num_bits, num_hashes, seed);
   bf.update(1);
@@ -204,6 +207,94 @@ TEST_CASE("bloom filter: stream reader allocates as the data arrives", "[bloom_f
       std::ios::in | std::ios::binary);
   REQUIRE_THROWS_AS(bloom_filter_test_alloc::deserialize(is, alloc(0)), std::runtime_error);
   REQUIRE(test_allocator_rejected == 0);
+}
+
+TEST_CASE("bloom filter: an empty filter allocates no bit array", "[bloom_filter][test_type]") {
+  test_allocator_total_bytes = 0;
+  {
+    // an empty image declaring about the largest bit array allowed (2 GB): only the header is present
+    auto small = bloom_filter_test_alloc::builder::create_by_size(64, 3, 1234, alloc(0));
+    auto bytes = small.serialize();
+    REQUIRE(bytes.size() == 24);
+    const uint32_t num_longs = (INT32_MAX - 64) / 8;
+    std::memcpy(bytes.data() + 16, &num_longs, sizeof(num_longs));
+
+    auto from_bytes = bloom_filter_test_alloc::deserialize(bytes.data(), bytes.size(), alloc(0));
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    auto from_stream = bloom_filter_test_alloc::deserialize(s, alloc(0));
+    auto wrapped = bloom_filter_test_alloc::wrap(bytes.data(), bytes.size(), alloc(0));
+    REQUIRE(test_allocator_total_bytes < (1 << 20));
+    for (const auto* filter: {&from_bytes, &from_stream, &wrapped}) {
+      REQUIRE(filter->is_empty());
+      REQUIRE(filter->get_capacity() == static_cast<uint64_t>(num_longs) * 64);
+      REQUIRE_FALSE(filter->query(uint64_t(1)));
+      REQUIRE(filter->serialize() == bytes);
+    }
+    auto copy = from_bytes;
+    REQUIRE(copy.is_empty());
+    REQUIRE(test_allocator_total_bytes < (1 << 20));
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+}
+
+TEST_CASE("bloom filter: an empty filter behaves as an updated and reset one", "[bloom_filter][test_type]") {
+  test_allocator_total_bytes = 0;
+  {
+    const uint64_t num_bits = 1024;
+    auto make_empty = [&]() { return bloom_filter_test_alloc::builder::create_by_size(num_bits, 3, 1234, alloc(0)); };
+    // the image of a filter after its bit count is brought up to date, so that dirty and clean filters compare
+    auto image = [](const bloom_filter_test_alloc& filter) {
+      auto copy = filter;
+      copy.get_bits_used();
+      return copy.serialize();
+    };
+    auto full = make_empty();
+    for (uint64_t i = 0; i < 50; ++i) full.update(i);
+    const auto full_bytes = image(full);
+    const auto empty_bytes = make_empty().serialize();
+
+    // update and query_and_update allocate
+    auto updated = make_empty();
+    for (uint64_t i = 0; i < 50; ++i) updated.update(i);
+    REQUIRE(image(updated) == full_bytes);
+    auto queried = make_empty();
+    for (uint64_t i = 0; i < 50; ++i) queried.query_and_update(i);
+    REQUIRE(image(queried) == full_bytes);
+
+    // union: an empty other adds nothing; a non-empty other into an empty filter gives the other
+    auto u1 = full;
+    u1.union_with(make_empty());
+    REQUIRE(image(u1) == full_bytes);
+    auto u2 = make_empty();
+    u2.union_with(full);
+    REQUIRE(image(u2) == full_bytes);
+
+    // intersect: an empty side gives an empty filter
+    auto i1 = full;
+    i1.intersect(make_empty());
+    REQUIRE(i1.is_empty());
+    REQUIRE(i1.serialize() == empty_bytes);
+    auto i2 = make_empty();
+    const long long before = test_allocator_total_bytes;
+    i2.intersect(full);
+    REQUIRE(test_allocator_total_bytes == before);
+    REQUIRE(i2.is_empty());
+
+    // invert of an empty filter sets every bit
+    auto inverted = make_empty();
+    inverted.invert();
+    REQUIRE(inverted.get_bits_used() == num_bits);
+    REQUIRE(inverted.query(uint64_t(12345)));
+
+    // reset and printing need no bit array
+    auto r = make_empty();
+    r.reset();
+    REQUIRE(r.is_empty());
+    REQUIRE(r.to_string(true).find("1") != std::string::npos); // the summary prints numbers; the bits are all 0
+    REQUIRE(r.to_string(true).find("0: 00000000") != std::string::npos);
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
 }
 
 }

@@ -40,9 +40,8 @@ count_min_sketch(num_hashes, num_buckets, seed, SERIAL_VERSION_2, allocator)
 template<typename W, typename A>
 count_min_sketch<W,A>::count_min_sketch(uint8_t num_hashes, uint32_t num_buckets, uint64_t seed, uint8_t serial_version,
     const A& allocator):
-count_min_sketch(num_hashes, num_buckets, seed, serial_version, 0,
-    std::vector<W, A>((static_cast<uint64_t>(num_hashes) * num_buckets < 1<<30) ? static_cast<size_t>(num_hashes) * num_buckets : 0, 0, allocator),
-    allocator)
+// the table is allocated by the first update or merge with a non-empty sketch: an empty sketch holds none
+count_min_sketch(num_hashes, num_buckets, seed, serial_version, 0, std::vector<W, A>(allocator), allocator)
 {}
 
 template<typename W, typename A>
@@ -181,6 +180,7 @@ W count_min_sketch<W,A>::get_estimate(const void* item, size_t size) const {
    * Returns the estimated frequency of the item
    */
   if (size == 0) { return 0; } // empty items are not inserted into the sketch
+  if (_sketch_array.empty()) { return 0; } // no table yet: every count is 0
   W estimate = std::numeric_limits<W>::max();
   foreach_hash_location(item, size, [this, &estimate](uint64_t h) {
     estimate = std::min(estimate, _sketch_array[h]);
@@ -211,6 +211,7 @@ void count_min_sketch<W,A>::update(const void* item, size_t size, W weight) {
    * locations by the weight.
    */
   if (size == 0) { return; } // empty items are ignored
+  allocate_table();
   _total_weight += weight >= 0 ? weight : -weight;
   foreach_hash_location(item, size, [this, weight](uint64_t h) {
     _sketch_array[h] += weight;
@@ -272,15 +273,28 @@ void count_min_sketch<W,A>::merge(const count_min_sketch &other_sketch) {
                                 + std::to_string(other_sketch.get_serial_version()));
   }
 
-  // Merge step - iterate over the other vector and add the weights to this sketch
-  auto it = _sketch_array.begin(); // This is a std::vector iterator.
-  auto other_it = other_sketch.begin(); //This is a const iterator over the other sketch.
-  while (it != _sketch_array.end()) {
-    *it += *other_it;
-    ++it;
-    ++other_it;
+  // a sketch with no table yet adds nothing
+  if (other_sketch._sketch_array.empty()) { return; }
+  if (_sketch_array.empty()) {
+    _sketch_array = other_sketch._sketch_array;
+  } else {
+    // Merge step - iterate over the other vector and add the weights to this sketch
+    auto it = _sketch_array.begin(); // This is a std::vector iterator.
+    auto other_it = other_sketch._sketch_array.begin();
+    while (it != _sketch_array.end()) {
+      *it += *other_it;
+      ++it;
+      ++other_it;
+    }
   }
   _total_weight += other_sketch.get_total_weight();
+}
+
+template<typename W, typename A>
+void count_min_sketch<W,A>::allocate_table() {
+  if (_sketch_array.empty()) {
+    _sketch_array.resize(static_cast<size_t>(_num_hashes) * _num_buckets, 0);
+  }
 }
 
 // Iterators
@@ -473,6 +487,7 @@ auto count_min_sketch<W,A>::deserialize(const void* bytes, size_t size, uint64_t
   ensure_minimum_memory(size, PREAMBLE_LONGS_SHORT * sizeof(uint64_t)
       + sizeof(W) * (1 + static_cast<uint64_t>(nhashes) * nbuckets));
   count_min_sketch c(nhashes, nbuckets, seed, serial_version, allocator);
+  c.allocate_table();
 
   // Long 2 is the weight.
   W weight;
@@ -505,9 +520,11 @@ string<A> count_min_sketch<W,A>::to_string() const {
   os << "### Count Min sketch summary:" << std::endl;
   os << "   num hashes     : " << static_cast<uint32_t>(_num_hashes) << std::endl;
   os << "   num buckets    : " << _num_buckets << std::endl;
-  os << "   capacity bins  : " << _sketch_array.size() << std::endl;
+  // the capacity is the declared table, whether or not it has been allocated yet
+  const uint64_t capacity = static_cast<uint64_t>(_num_hashes) * _num_buckets;
+  os << "   capacity bins  : " << capacity << std::endl;
   os << "   filled bins    : " << num_nonzero << std::endl;
-  os << "   pct filled     : " << std::setprecision(3) << (num_nonzero * 100.0) / _sketch_array.size() << "%" << std::endl;
+  os << "   pct filled     : " << std::setprecision(3) << (num_nonzero * 100.0) / capacity << "%" << std::endl;
   os << "### End sketch summary" << std::endl;
 
   return string<A>(os.str().c_str(), _allocator);
