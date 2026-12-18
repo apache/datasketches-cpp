@@ -212,6 +212,7 @@ template<typename T, typename C, typename A>
 template<typename FwdT>
 void quantiles_sketch<T, C, A>::update(FwdT&& item) {
   if (!check_update_item(item)) { return; }
+  check_n_increase(1);
   // compare and copy first, but change nothing until the item has been fully processed,
   // so that an exception leaves the sketch as it was
   const bool is_new_min = is_empty() || comparator_(item, *min_item_);
@@ -255,6 +256,7 @@ void quantiles_sketch<T, C, A>::merge(FwdSk&& other) {
   if (other.is_empty()) {
     return; // nothing to do
   }
+  check_n_increase(other.get_n());
   if (static_cast<const void*>(&other) == static_cast<const void*>(this)) {
     // merging reads other while it changes this, so merge a copy
     quantiles_sketch copy(other);
@@ -427,6 +429,7 @@ auto quantiles_sketch<T, C, A>::deserialize(std::istream &is, const SerDe& serde
   }
 
   const auto items_seen = read<uint64_t>(is);
+  check_n(items_seen);
 
   const bool is_compact = (serial_version == 2) | ((flags_byte & (1 << flags::IS_COMPACT)) > 0);
   const bool is_sorted = (flags_byte & (1 << flags::IS_SORTED)) > 0;
@@ -545,6 +548,7 @@ auto quantiles_sketch<T, C, A>::deserialize(const void* bytes, size_t size, cons
   ensure_minimum_memory(size, 16);
   uint64_t items_seen;
   ptr += copy_from_mem(ptr, items_seen);
+  check_n(items_seen);
 
   const bool is_compact = (serial_version == 2) | ((flags_byte & (1 << flags::IS_COMPACT)) > 0);
   const bool is_sorted = (flags_byte & (1 << flags::IS_SORTED)) > 0;
@@ -921,6 +925,20 @@ template<typename T, typename C, typename A>
 void quantiles_sketch<T, C, A>::grow_base_buffer() {
   const size_t new_size = std::max(std::min(static_cast<size_t>(2 * k_), 2 * base_buffer_.size()), static_cast<size_t>(1));
   base_buffer_.reserve(new_size);
+}
+
+template<typename T, typename C, typename A>
+void quantiles_sketch<T, C, A>::check_n_increase(uint64_t increase) const {
+  if (n_ > quantiles_constants::MAX_N || increase > quantiles_constants::MAX_N - n_) {
+    throw std::overflow_error("n would exceed 2^63 - 1");
+  }
+}
+
+template<typename T, typename C, typename A>
+void quantiles_sketch<T, C, A>::check_n(uint64_t n) {
+  if (n == 0 || n > quantiles_constants::MAX_N) {
+    throw std::invalid_argument("Possible corruption: n must be from 1 to 2^63 - 1: " + std::to_string(n));
+  }
 }
 
 template<typename T, typename C, typename A>
