@@ -39,6 +39,8 @@ namespace quantiles_constants {
   const uint16_t MIN_K = 2;
   /// maximum value of parameter K
   const uint16_t MAX_K = 1 << 15;
+  /// maximum stream length n, the largest signed 64-bit integer, as in datasketches-java and KLL
+  const uint64_t MAX_N = (1ULL << 63) - 1;
 }
 
 /**
@@ -218,6 +220,7 @@ public:
    * If the comparator throws while items are sorted or merged, or does not impose a consistent
    * total order, the state of the sketch is undefined.
    * @param item from a stream of items
+   * @throw std::overflow_error if n would exceed quantiles_constants::MAX_N, in which case the sketch is unchanged
    */
   template<typename FwdT>
   void update(FwdT&& item);
@@ -231,6 +234,7 @@ public:
    * stays valid and usable, but may hold part of other. If the comparator throws while items
    * are sorted or merged, the state of this sketch is undefined.
    * @param other sketch to merge into this one
+   * @throw std::overflow_error if n would exceed quantiles_constants::MAX_N, in which case the sketch is unchanged
    */
   template<typename FwdSk>
   void merge(FwdSk&& other);
@@ -542,6 +546,10 @@ private:
       bool is_sorted, const Comparator& comparator = Comparator(), const Allocator& allocator = Allocator());
 
   void grow_base_buffer();
+  // throws std::overflow_error if n_ + increase would exceed quantiles_constants::MAX_N
+  void check_n_increase(uint64_t increase) const;
+  // a sketch that is not empty has n from 1 to quantiles_constants::MAX_N
+  static void check_n(uint64_t n);
   // adds an item to the base buffer and counts it; if this throws, the sketch is unchanged,
   // unless the comparator throws
   template<typename FwdT>
