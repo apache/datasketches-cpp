@@ -22,6 +22,7 @@
 #include <fstream>
 
 #include "bloom_filter.hpp"
+#include "common_defs.hpp"
 
 namespace datasketches {
 
@@ -31,7 +32,7 @@ TEST_CASE("bloom filter generate", "[serialize_for_java]") {
   for (const uint64_t n: n_arr) {
     for (const uint16_t num_hashes: h_arr) {
       const uint64_t config_bits = std::max(n, static_cast<uint64_t>(1000)); // so empty still has valid bit size
-      bloom_filter bf = bloom_filter::builder::create_by_size(config_bits, num_hashes);
+      bloom_filter bf = bloom_filter::builder::create_by_size(config_bits, num_hashes, DEFAULT_SEED);
       for (uint64_t i = 0; i < n / 10; ++i) bf.update(i); // note: n / 10 items into n bits
       if (n > 0) bf.update(std::nan("1")); // include a NaN if non-empty
       REQUIRE(bf.is_empty() == (n == 0));
