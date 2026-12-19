@@ -987,6 +987,29 @@ TEST_CASE("req sketch: n is capped at 2^63 - 1", "[req_sketch]") {
   auto big = req_sketch<float>::deserialize(bytes.data(), bytes.size());
   REQUIRE(big.get_n() == req_constants::MAX_N - 1);
 
+  SECTION("deserialize") {
+    // level zero adds one to n for each item
+    for (uint32_t num_items: {1, 2, 3}) {
+      CAPTURE(num_items);
+      const uint64_t n = req_constants::MAX_N - 1 + num_items;
+      auto image = bytes;
+      put_value(image, n_offset, n);
+      put_value(image, compactor_offset + num_items_offset, num_items);
+      req_sketch<float>::vector_bytes level_zero(num_items * sizeof(float));
+      for (uint32_t i = 0; i < num_items; ++i) put_value(level_zero, i * sizeof(float), 500.0f);
+      image.insert(image.begin() + compactor_offset + header_size, level_zero.begin(), level_zero.end());
+      std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+      s.write(reinterpret_cast<const char*>(image.data()), image.size());
+      if (n <= req_constants::MAX_N) {
+        REQUIRE(req_sketch<float>::deserialize(image.data(), image.size()).get_n() == n);
+        REQUIRE(req_sketch<float>::deserialize(s).get_n() == n);
+      } else {
+        REQUIRE_THROWS_AS(req_sketch<float>::deserialize(image.data(), image.size()), std::invalid_argument);
+        REQUIRE_THROWS_AS(req_sketch<float>::deserialize(s), std::invalid_argument);
+      }
+    }
+  }
+
   SECTION("update") {
     big.update(1.0f);
     REQUIRE(big.get_n() == req_constants::MAX_N);
