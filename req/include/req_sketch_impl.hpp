@@ -669,6 +669,16 @@ void req_sketch<T, C, A>::check_n(uint64_t n, const std::vector<Compactor, Alloc
     throw std::invalid_argument("Possible corruption: n " + std::to_string(n)
         + " is not the total weight of the retained items " + std::to_string(total_weight));
   }
+  // a sketch with more than one level has n above MIN_K: serialize() writes a sketch with n <= MIN_K
+  // as the raw items of level 0, so level 0 must hold all of them
+  if (n <= req_constants::MIN_K) {
+    throw std::invalid_argument("Possible corruption: n " + std::to_string(n) + " is at most "
+        + std::to_string(req_constants::MIN_K) + ", but the sketch has " + std::to_string(compactors.size()) + " levels");
+  }
+  // update() and merge() don't let n pass MAX_N
+  if (n > req_constants::MAX_N) {
+    throw std::invalid_argument("Possible corruption: n " + std::to_string(n) + " exceeds 2^63 - 1");
+  }
 }
 
 template<typename T, typename C, typename A>

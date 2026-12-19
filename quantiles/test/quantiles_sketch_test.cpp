@@ -1016,4 +1016,99 @@ TEST_CASE("quantiles sketch: merge into itself", "[quantiles_sketch]") {
   }
 }
 
+// a compact image of a sketch of doubles with the given k and n: n % 2k items in the base buffer,
+// and 2k sorted items for each set bit of n / 2k, all consistent with n
+static std::vector<uint8_t> quantiles_image_with_n(uint16_t k, uint64_t n) {
+  quantiles_sketch<double> source(k);
+  for (int i = 0; i < 1000; ++i) source.update(i);
+  const auto source_bytes = source.serialize();
+  std::vector<uint8_t> bytes(source_bytes.begin(), source_bytes.begin() + 8); // preamble: version, family, flags, k
+  auto put = [&bytes](const void* p, size_t size) {
+    bytes.insert(bytes.end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + size);
+  };
+  put(&n, sizeof(n));
+  const double min_item = 0;
+  const double max_item = 2 * k;
+  put(&min_item, sizeof(min_item));
+  put(&max_item, sizeof(max_item));
+  for (uint64_t i = 0; i < n % (2 * k); ++i) {
+    const double item = static_cast<double>(i);
+    put(&item, sizeof(item));
+  }
+  for (uint64_t bits = n / (2 * k); bits != 0; bits >>= 1) {
+    if ((bits & 1) == 0) continue;
+    for (uint16_t i = 0; i < 2 * k; ++i) {
+      const double item = static_cast<double>(i);
+      put(&item, sizeof(item));
+    }
+  }
+  return bytes;
+}
+
+TEST_CASE("quantiles sketch: n is capped at 2^63 - 1", "[quantiles_sketch]") {
+  auto deserialize_both = [](const std::vector<uint8_t>& bytes) {
+    auto from_bytes = quantiles_sketch<double>::deserialize(bytes.data(), bytes.size());
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    auto from_stream = quantiles_sketch<double>::deserialize(s);
+    REQUIRE(from_stream.get_n() == from_bytes.get_n());
+    return from_bytes;
+  };
+  auto check_rejected = [](const std::vector<uint8_t>& bytes) {
+    REQUIRE_THROWS_AS(quantiles_sketch<double>::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    REQUIRE_THROWS_AS(quantiles_sketch<double>::deserialize(s), std::invalid_argument);
+  };
+
+  SECTION("deserialize accepts n up to 2^63 - 1") {
+    for (uint16_t k: {2, 128}) {
+      CAPTURE(k);
+      const auto sketch = deserialize_both(quantiles_image_with_n(k, quantiles_constants::MAX_N));
+      REQUIRE(sketch.get_n() == quantiles_constants::MAX_N);
+      REQUIRE(deserialize_both(quantiles_image_with_n(k, 1)).get_n() == 1);
+    }
+  }
+
+  SECTION("deserialize rejects n of 0, and above 2^63 - 1") {
+    for (uint16_t k: {2, 128}) {
+      CAPTURE(k);
+      check_rejected(quantiles_image_with_n(k, 0));
+      check_rejected(quantiles_image_with_n(k, quantiles_constants::MAX_N + 1));
+      check_rejected(quantiles_image_with_n(k, std::numeric_limits<uint64_t>::max()));
+    }
+    // n wraps to 0 in a merge with a sketch of 256 items
+    check_rejected(quantiles_image_with_n(128, std::numeric_limits<uint64_t>::max() - 255));
+  }
+
+  SECTION("update and merge throw before n passes 2^63 - 1, and leave the sketch unchanged") {
+    const auto image = quantiles_image_with_n(2, quantiles_constants::MAX_N);
+    auto full = quantiles_sketch<double>::deserialize(image.data(), image.size());
+    const auto full_bytes = full.serialize();
+    REQUIRE_THROWS_AS(full.update(1.0), std::overflow_error);
+    REQUIRE(full.serialize() == full_bytes);
+    REQUIRE_THROWS_AS(full.merge(full), std::overflow_error);
+    REQUIRE(full.serialize() == full_bytes);
+
+    for (uint16_t k: {2, 4, 128}) { // standard merge, downsampling merge, and a target with a larger k
+      CAPTURE(k);
+      for (int target_n: {1, 5, 1000}) { // exact and estimation mode
+        CAPTURE(target_n);
+        quantiles_sketch<double> target(k);
+        for (int i = 0; i < target_n; ++i) target.update(i);
+        const auto target_bytes = target.serialize();
+        REQUIRE_THROWS_AS(target.merge(full), std::overflow_error);
+        REQUIRE(target.serialize() == target_bytes);
+        REQUIRE_THROWS_AS(full.merge(target), std::overflow_error);
+        REQUIRE(full.serialize() == full_bytes);
+      }
+    }
+
+    // merging into an empty sketch reaches 2^63 - 1 exactly
+    quantiles_sketch<double> empty(2);
+    empty.merge(full);
+    REQUIRE(empty.get_n() == quantiles_constants::MAX_N);
+  }
+}
+
 } /* namespace datasketches */

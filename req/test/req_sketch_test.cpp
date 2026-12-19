@@ -795,6 +795,50 @@ TEST_CASE("req sketch: deserialize rejects inconsistent compactors", "[req_sketc
     }
   }
 
+  SECTION("more than one level with n at most MIN_K") {
+    // serialize() writes a sketch with n <= MIN_K as raw items taken from level 0, so a sketch with
+    // more than one level must have n > MIN_K. Build two-level images from the first two compactor
+    // headers of a real sketch, with the given item counts on levels 0 and 1, so n is their total weight
+    const auto source = estimation.serialize();
+    auto two_levels = [&](uint32_t level_0_items, uint32_t level_1_items) {
+      vector_bytes bytes(source.begin(), source.begin() + estimation_compactor);
+      bytes[num_levels_offset] = 2;
+      const size_t n_offset = 8; // after the preamble, in estimation mode
+      put_value(bytes, n_offset, static_cast<uint64_t>(level_0_items) + 2 * level_1_items);
+      size_t source_offset = estimation_compactor;
+      float item = 1;
+      for (uint8_t level = 0; level < 2; ++level) {
+        vector_bytes header(source.begin() + source_offset, source.begin() + source_offset + items);
+        uint32_t count;
+        std::memcpy(&count, &header[num_items], sizeof(count));
+        source_offset += items + count * sizeof(float);
+        const uint32_t level_items = level == 0 ? level_0_items : level_1_items;
+        put_value(header, lg_weight, level);
+        put_value(header, num_items, level_items);
+        bytes.insert(bytes.end(), header.begin(), header.end());
+        for (uint32_t i = 0; i < level_items; ++i, ++item) {
+          const auto* p = reinterpret_cast<const uint8_t*>(&item);
+          bytes.insert(bytes.end(), p, p + sizeof(item));
+        }
+      }
+      return bytes;
+    };
+    check_rejected(two_levels(1, 1)); // n = 3
+    check_rejected(two_levels(2, 1)); // n = 4 = MIN_K
+    check_rejected(two_levels(0, 2)); // n = 4, all of it above level 0
+
+    // n = 5 is above MIN_K: accepted, and written back as compactors
+    const auto bytes = two_levels(3, 1);
+    auto sketch = req_sketch<float>::deserialize(bytes.data(), bytes.size());
+    REQUIRE(sketch.get_n() == 5);
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    REQUIRE(req_sketch<float>::deserialize(s).get_n() == 5);
+    const auto round_trip = sketch.serialize();
+    REQUIRE(round_trip.size() == sketch.get_serialized_size_bytes());
+    REQUIRE(req_sketch<float>::deserialize(round_trip.data(), round_trip.size()).get_n() == 5);
+  }
+
   SECTION("empty compactors above level 63") {
     // append empty compactors up to level 65, so the weight check reaches levels whose weight can't be shifted
     auto bytes = estimation.serialize();
@@ -942,6 +986,29 @@ TEST_CASE("req sketch: n is capped at 2^63 - 1", "[req_sketch]") {
   put_value(bytes, n_offset, req_constants::MAX_N - 1);
   auto big = req_sketch<float>::deserialize(bytes.data(), bytes.size());
   REQUIRE(big.get_n() == req_constants::MAX_N - 1);
+
+  SECTION("deserialize") {
+    // level zero adds one to n for each item
+    for (uint32_t num_items: {1, 2, 3}) {
+      CAPTURE(num_items);
+      const uint64_t n = req_constants::MAX_N - 1 + num_items;
+      auto image = bytes;
+      put_value(image, n_offset, n);
+      put_value(image, compactor_offset + num_items_offset, num_items);
+      req_sketch<float>::vector_bytes level_zero(num_items * sizeof(float));
+      for (uint32_t i = 0; i < num_items; ++i) put_value(level_zero, i * sizeof(float), 500.0f);
+      image.insert(image.begin() + compactor_offset + header_size, level_zero.begin(), level_zero.end());
+      std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+      s.write(reinterpret_cast<const char*>(image.data()), image.size());
+      if (n <= req_constants::MAX_N) {
+        REQUIRE(req_sketch<float>::deserialize(image.data(), image.size()).get_n() == n);
+        REQUIRE(req_sketch<float>::deserialize(s).get_n() == n);
+      } else {
+        REQUIRE_THROWS_AS(req_sketch<float>::deserialize(image.data(), image.size()), std::invalid_argument);
+        REQUIRE_THROWS_AS(req_sketch<float>::deserialize(s), std::invalid_argument);
+      }
+    }
+  }
 
   SECTION("update") {
     big.update(1.0f);
