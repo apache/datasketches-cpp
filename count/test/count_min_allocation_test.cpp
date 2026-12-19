@@ -22,6 +22,8 @@
 #include <cstring>
 #include <sstream>
 #include <fstream>
+#include <memory>
+#include <type_traits>
 
 #include "count_min.hpp"
 #include "common_defs.hpp"
@@ -280,6 +282,46 @@ TEST_CASE("CountMin sketch test allocator: an empty sketch read back behaves as 
     REQUIRE(both_empty.begin() == both_empty.end());
   }
   REQUIRE(test_allocator_total_bytes == 0);
+}
+
+// counts the bytes it holds in its own counter, and is replaced by the source's allocator in a container copy assignment
+template<typename T>
+struct propagating_allocator {
+  using value_type = T;
+  using propagate_on_container_copy_assignment = std::true_type;
+  explicit propagating_allocator(long long* bytes): bytes_(bytes) {}
+  template<typename U> propagating_allocator(const propagating_allocator<U>& other): bytes_(other.bytes_) {}
+  T* allocate(size_t n) {
+    T* p = std::allocator<T>().allocate(n);
+    *bytes_ += static_cast<long long>(n * sizeof(T));
+    return p;
+  }
+  void deallocate(T* p, size_t n) {
+    *bytes_ -= static_cast<long long>(n * sizeof(T));
+    std::allocator<T>().deallocate(p, n);
+  }
+  template<typename U> bool operator==(const propagating_allocator<U>& other) const { return bytes_ == other.bytes_; }
+  template<typename U> bool operator!=(const propagating_allocator<U>& other) const { return bytes_ != other.bytes_; }
+  long long* bytes_;
+};
+
+TEST_CASE("CountMin sketch: merge into an empty sketch keeps its own allocator", "[cm_sketch_alloc]") {
+  using sketch_type = count_min_sketch<uint64_t, propagating_allocator<uint64_t>>;
+  long long target_bytes = 0;
+  long long source_bytes = 0;
+  {
+    sketch_type target(3, 64, DEFAULT_SEED, propagating_allocator<uint64_t>(&target_bytes));
+    sketch_type source(3, 64, DEFAULT_SEED, propagating_allocator<uint64_t>(&source_bytes));
+    source.update(uint64_t(1), 5);
+    const long long target_before = target_bytes;
+    const long long source_before = source_bytes;
+    target.merge(source);
+    REQUIRE(target.get_estimate(uint64_t(1)) == 5);
+    REQUIRE(target_bytes - target_before == static_cast<long long>(3 * 64 * sizeof(uint64_t)));
+    REQUIRE(source_bytes == source_before);
+  }
+  REQUIRE(target_bytes == 0);
+  REQUIRE(source_bytes == 0);
 }
 
 } // namespace datasketches

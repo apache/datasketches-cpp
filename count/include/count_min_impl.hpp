@@ -276,7 +276,8 @@ void count_min_sketch<W,A>::merge(const count_min_sketch &other_sketch) {
   // a sketch with no table yet adds nothing
   if (other_sketch._sketch_array.empty()) { return; }
   if (_sketch_array.empty()) {
-    _sketch_array = other_sketch._sketch_array;
+    // copies the counters only: assigning the vector could also replace this sketch's allocator
+    _sketch_array.assign(other_sketch._sketch_array.begin(), other_sketch._sketch_array.end());
   } else {
     // Merge step - iterate over the other vector and add the weights to this sketch
     auto it = _sketch_array.begin(); // This is a std::vector iterator.
