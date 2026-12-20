@@ -518,4 +518,40 @@ TEST_CASE("bloom_filter: capacity is rounded up to a multiple of 64 bits", "[blo
   REQUIRE(bloom_filter::builder::create_by_size(65, 3).get_capacity() == 128);
 }
 
+TEST_CASE("bloom_filter: query_and_update after update leaves the count to be recounted", "[bloom_filter]") {
+  auto bf = bloom_filter::builder::create_by_size(1024, 3, 1234);
+  for (uint64_t i = 0; i < 10; ++i) {
+    bf.update(i);
+  }
+  REQUIRE(bf.query_and_update(uint64_t(5))); // already present
+  REQUIRE_FALSE(bf.is_empty());
+  REQUIRE(bf.query(uint64_t(5)));
+
+  bf.query_and_update(uint64_t(999));
+  auto bytes = bf.serialize();
+  auto copy = bloom_filter::deserialize(bytes.data(), bytes.size());
+  REQUIRE(copy.get_bits_used() == bf.get_bits_used());
+}
+
+TEST_CASE("bloom_filter: an update through a writable wrap keeps the image valid", "[bloom_filter]") {
+  auto bf = bloom_filter::builder::create_by_size(1024, 3, 1234);
+  for (uint64_t i = 0; i < 10; ++i) {
+    bf.update(i);
+  }
+  bf.get_bits_used(); // Now the image holds a count, not the dirty marker
+
+  auto bytes = bf.serialize();
+  auto writable = bloom_filter::writable_wrap(bytes.data(), bytes.size());
+  writable.update(uint64_t(999));
+  REQUIRE_NOTHROW(bloom_filter::wrap(bytes.data(), bytes.size()));
+
+  writable.query_and_update(uint64_t(1000));
+  REQUIRE_NOTHROW(bloom_filter::wrap(bytes.data(), bytes.size()));
+
+  auto reader = bloom_filter::wrap(bytes.data(), bytes.size());
+  REQUIRE(reader.query(uint64_t(999)));
+  REQUIRE(reader.query(uint64_t(1000)));
+  REQUIRE(reader.get_bits_used() == writable.get_bits_used());
+}
+
 } // namespace datasketches
