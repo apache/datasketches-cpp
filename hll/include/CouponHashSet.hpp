@@ -53,11 +53,6 @@ class CouponHashSet : public CouponList<A> {
     static uint32_t getSerializedArraySize(uint8_t lgK, uint8_t lgArrInts, bool compact, uint32_t couponCount);
     static void checkOccupiedSlots(const vector_int& coupons, uint32_t couponCount);
     static void addCompactCoupon(CouponHashSet& sketch, uint32_t coupon);
-#if defined(_MSC_VER)
-    __declspec(noinline)
-#elif defined(__GNUC__) || defined(__clang__)
-    __attribute__((noinline))
-#endif
     HllSketchImpl<A>* growOrPromoteWithRollback(uint32_t index);
     void growHashSet(uint8_t tgtLgCoupArrSize);
 };
