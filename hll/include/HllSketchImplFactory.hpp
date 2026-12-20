@@ -102,7 +102,7 @@ HllSketchImpl<A>* HllSketchImplFactory<A>::deserialize(
   ensure_minimum_memory(len, sizeof(uint8_t));
 
   if (bytes == nullptr) {
-    throw std::invalid_argument("Input data is null or empty");
+    throw std::invalid_argument("Input data is null");
   }
 
   // read current mode directly
