@@ -36,7 +36,7 @@ template<typename T>
 class optional {
 public:
 
-  optional() noexcept: initialized_(false) {}
+  optional() noexcept: empty_(), initialized_(false) {}
 
   optional(const T& value) noexcept(std::is_nothrow_copy_constructible<T>::value) {
     new (&value_) T(value);
@@ -50,21 +50,21 @@ public:
 
   // conversion from compatible types
   template<typename TT>
-  optional(const optional<TT>& other) noexcept(std::is_nothrow_constructible<T, TT>::value): initialized_(false) {
+  optional(const optional<TT>& other) noexcept(std::is_nothrow_constructible<T, TT>::value): empty_(), initialized_(false) {
     if (other.initialized_) {
       new (&value_) T(other.value_);
       initialized_ = true;
     }
   }
 
-  optional(const optional& other) noexcept(std::is_nothrow_copy_constructible<T>::value): initialized_(false) {
+  optional(const optional& other) noexcept(std::is_nothrow_copy_constructible<T>::value): empty_(), initialized_(false) {
     if (other.initialized_) {
       new (&value_) T(other.value_);
       initialized_ = true;
     }
   }
 
-  optional(optional&& other) noexcept(std::is_nothrow_move_constructible<T>::value): initialized_(false) {
+  optional(optional&& other) noexcept(std::is_nothrow_move_constructible<T>::value): empty_(), initialized_(false) {
     if (other.initialized_) {
       new (&value_) T(std::move(other.value_));
       initialized_ = true;
@@ -134,7 +134,11 @@ public:
   }
 
 private:
+  // empty_ is what an empty optional holds, as in libstdc++'s std::optional: it gives
+  // GCC an initialized member, so copying an empty optional doesn't warn
+  // (-Wmaybe-uninitialized) about reading value_
   union {
+    char empty_;
     T value_;
   };
   bool initialized_;
