@@ -926,7 +926,7 @@ template&lt;typename W, typename A&gt; </div>
 </div><div class="memdoc">
 
 <p>Iterator pointing to the first item in the sketch. </p>
-<p>If the sketch is empty, the returned iterator must not be dereferenced or incremented. </p><dl class="section return"><dt>Returns</dt><dd>iterator pointing to the first item in the sketch </dd></dl>
+<p>If the sketch is empty, the returned iterator must not be dereferenced or incremented: an empty sketch may not have allocated its table yet, and then <a class="el" href="#afa7956f1d2c14624431b3fb7cd976f63" title="Iterator pointing to the first item in the sketch.">begin()</a> == <a class="el" href="#a2c2da097065929e9f586049b19039fc9" title="Iterator pointing to the past-the-end item in the sketch.">end()</a>. </p><dl class="section return"><dt>Returns</dt><dd>iterator pointing to the first item in the sketch </dd></dl>
 
 </div>
 </div>
