@@ -383,6 +383,14 @@ TEST_CASE("hll sketch: deserialize HLL mode buffer overrun", "[hll_sketch]") {
   }
   REQUIRE(test_allocator_total_bytes == 0);
 }
+TEST_CASE("hll sketch: deserialize rejects zero-length input", "[hll_sketch]") {
+  const uint8_t byte = 0;
+
+  REQUIRE_THROWS_AS(
+      hll_sketch::deserialize(&byte, 0),
+      std::out_of_range
+  );
+}
 
 TEST_CASE("hll sketch: bytes serialize-deserialize-serialize list mode") {
   test_allocator_total_bytes = 0;

@@ -24,6 +24,7 @@
 #include <memory>
 #include <stdexcept>
 
+#include "memory_operations.hpp"
 #include "HllUtil.hpp"
 #include "HllSketchImpl.hpp"
 #include "CouponList.hpp"
@@ -95,7 +96,15 @@ HllSketchImpl<A>* HllSketchImplFactory<A>::deserialize(std::istream& is, const A
 }
 
 template<typename A>
-HllSketchImpl<A>* HllSketchImplFactory<A>::deserialize(const void* bytes, size_t len, const A& allocator) {
+HllSketchImpl<A>* HllSketchImplFactory<A>::deserialize(
+    const void* bytes, size_t len, const A& allocator
+) {
+  ensure_minimum_memory(len, sizeof(uint8_t));
+
+  if (bytes == nullptr) {
+    throw std::invalid_argument("Input data is null or empty");
+  }
+
   // read current mode directly
   const uint8_t preInts = static_cast<const uint8_t*>(bytes)[0];
   if (preInts == hll_constants::HLL_PREINTS) {
