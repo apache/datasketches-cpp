@@ -43,7 +43,7 @@ class AuxHashMap final {
     static AuxHashMap* deserialize(std::istream& is, uint8_t lgConfigK,
                                    uint32_t auxCount, uint8_t lgAuxArrInts,
                                    bool srcCompact, const A& allocator);
-    virtual ~AuxHashMap() = default;
+    ~AuxHashMap() = default;
     static std::function<void(AuxHashMap<A>*)> make_deleter();
     
     AuxHashMap* copy() const;

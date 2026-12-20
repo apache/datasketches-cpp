@@ -351,7 +351,7 @@ TEST_CASE("serialize deserialize bytes many values with buffer", "[tdigest]") {
 
 TEST_CASE("serialize bytes with header", "[tdigest]") {
   const unsigned header_size_bytes = 7;
-  auto check = [header_size_bytes](const tdigest<double>& td, bool with_buffer) {
+  auto check = [](const tdigest<double>& td, bool with_buffer) {
     auto bytes = td.serialize(header_size_bytes, with_buffer);
     auto bytes_no_header = td.serialize(0, with_buffer);
     REQUIRE(bytes.size() == header_size_bytes + bytes_no_header.size());

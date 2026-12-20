@@ -31,6 +31,12 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(Catch2)
 
+# Catch2 is third-party code: include its headers as system headers, so warnings
+# about them (such as clang 22's "'__COUNTER__' is a C2y extension" under -pedantic,
+# from every TEST_CASE) don't appear in our builds
+get_target_property(_catch2_include_dirs Catch2 INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(Catch2 PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_catch2_include_dirs}")
+
 target_link_libraries(common_test_lib PUBLIC Catch2::Catch2)
 
 set_target_properties(common_test_lib PROPERTIES
