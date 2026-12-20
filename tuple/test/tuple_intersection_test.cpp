@@ -26,12 +26,16 @@
 
 namespace datasketches {
 
+namespace {
+
 template<typename Summary>
 struct subtracting_intersection_policy {
   void operator()(Summary& summary, const Summary& other) const {
     summary -= other;
   }
 };
+
+} // namespace
 
 using tuple_intersection_float = tuple_intersection<float, subtracting_intersection_policy<float>>;
 

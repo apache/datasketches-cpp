@@ -284,6 +284,8 @@ TEST_CASE("CountMin sketch test allocator: an empty sketch read back behaves as 
   REQUIRE(test_allocator_total_bytes == 0);
 }
 
+namespace {
+
 // counts the bytes it holds in its own counter, and is replaced by the source's allocator in a container copy assignment
 template<typename T>
 struct propagating_allocator {
@@ -304,6 +306,8 @@ struct propagating_allocator {
   template<typename U> bool operator!=(const propagating_allocator<U>& other) const { return bytes_ != other.bytes_; }
   long long* bytes_;
 };
+
+} // namespace
 
 TEST_CASE("CountMin sketch: merge into an empty sketch keeps its own allocator", "[cm_sketch_alloc]") {
   using sketch_type = count_min_sketch<uint64_t, propagating_allocator<uint64_t>>;

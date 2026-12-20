@@ -79,6 +79,8 @@ TEST_CASE("density sketch: iterator", "[density_sketch]") {
   REQUIRE(count == sketch.get_num_retained());
 }
 
+namespace {
+
 // spherical kernel for testing, returns 1 for vectors within radius and 0 otherwise
 template<typename T>
 struct spherical_kernel {
@@ -89,6 +91,8 @@ struct spherical_kernel {
   private:
     T _radius_squared;
 };
+
+} // namespace
 
 TEST_CASE("custom kernel", "[density_sketch]") {
   density_sketch<float, spherical_kernel<float>> sketch(10, 3, spherical_kernel<float>(0.5));

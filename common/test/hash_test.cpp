@@ -37,7 +37,11 @@ static std::vector<uint8_t> test_bytes(size_t length) {
   return bytes;
 }
 
+namespace {
+
 struct murmur_vector { size_t length; uint64_t h1; uint64_t h2; };
+
+} // namespace
 
 static const murmur_vector murmur_vectors[] = {
   {1, 0x07D0803C66013EC8ULL, 0x927863C2EEFD6912ULL},
@@ -66,7 +70,11 @@ TEST_CASE("MurmurHash3_x64_128 matches Java", "[common]") {
   }
 }
 
+namespace {
+
 struct xxhash64_vector { size_t length; uint64_t hash; };
+
+} // namespace
 
 static const xxhash64_vector xxhash64_vectors[] = {
   {0, 0x9C981E42BD7E64E7ULL},

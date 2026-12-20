@@ -578,6 +578,8 @@ TEST_CASE("req sketch: type conversion - several levels", "[req_sketch]") {
   REQUIRE(sv_double_it == sv_double.end());
 }
 
+namespace {
+
 class A {
     int val;
   public:
@@ -599,6 +601,8 @@ class A {
   struct less_B {
     bool operator()(const B& b1, const B& b2) const { return b1.get_val() < b2.get_val(); }
   };
+
+} // namespace
 
 TEST_CASE("req sketch: type conversion - custom types") {
   req_sketch<A, less_A> sa(4);

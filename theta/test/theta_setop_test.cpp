@@ -43,6 +43,8 @@ enum SkType {
   DEGENERATE  // {<1.0,  0, F} Bin: 000  Oct: 00, specify p, value
 };
 
+namespace {
+
 void check_result(std::string comment, compact_theta_sketch sk, double theta, uint32_t entries, bool empty) {
   bool thetaOk = sk.get_theta() == theta;
   bool entriesOk = sk.get_num_retained() == entries;
@@ -131,6 +133,8 @@ void checks(
     check_result("Union update sketches", csk, expectedUnionTheta, expectedUnionCount, expectedUnionEmpty);
   }
 }
+
+} // namespace
 
 
 TEST_CASE("empty empty") {

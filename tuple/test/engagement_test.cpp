@@ -25,6 +25,8 @@
 #include <tuple_union.hpp>
 #include <stdexcept>
 
+namespace {
+
 template<typename T>
 class max_value_policy {
 public:
@@ -281,6 +283,8 @@ private:
     }
 
 };
+
+} // namespace
 
 namespace datasketches {
 

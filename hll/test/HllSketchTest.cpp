@@ -137,6 +137,8 @@ TEST_CASE("hll sketch: check num std dev", "[hll_sketch]") {
   REQUIRE_THROWS_AS(HllUtil<>::checkNumStdDev(0), std::invalid_argument);
 }
 
+namespace {
+
 void checkSerializationSizes(uint8_t lgConfigK, target_hll_type tgtHllType) {
   hll_sketch_test_alloc sk(lgConfigK, tgtHllType, false, 0);
   int i;
@@ -155,6 +157,8 @@ void checkSerializationSizes(uint8_t lgConfigK, target_hll_type tgtHllType) {
   expected = hll_constants::HASH_SET_INT_ARR_START + (4 << hll_constants::LG_INIT_SET_SIZE);
   REQUIRE(sk.get_updatable_serialization_bytes() == expected);
 }
+
+} // namespace
 
 TEST_CASE("hll sketch: check ser sizes", "[hll_sketch]") {
   test_allocator_total_bytes = 0;

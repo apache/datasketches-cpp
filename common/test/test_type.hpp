@@ -129,7 +129,7 @@ struct test_type_serde {
   }
 };
 
-std::ostream& operator<<(std::ostream& os, const test_type& a) {
+inline std::ostream& operator<<(std::ostream& os, const test_type& a) {
   os << a.get_value();
   return os;
 }

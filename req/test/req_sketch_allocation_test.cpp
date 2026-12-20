@@ -658,6 +658,8 @@ TEST_CASE("req sketch allocation: converting constructor whose comparator throws
   REQUIRE(test_allocator_net_allocations == 0);
 }
 
+namespace {
+
 struct fragile_throwing_less {
   bool operator()(const fragile_item& a, const fragile_item& b) const {
     if (comparisons_allowed == 0) throw std::runtime_error("comparison failed");
@@ -665,6 +667,8 @@ struct fragile_throwing_less {
     return *a.value < *b.value;
   }
 };
+
+} // namespace
 
 // Make the comparator throw at each comparison of a merge in turn. The state of the target is then undefined,
 // but no item may leak: destroying the target must release every item, including those of other levels.
