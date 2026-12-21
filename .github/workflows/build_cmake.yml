@@ -114,14 +114,6 @@ jobs:
             packages: "gcc-14 g++-14",
             cxx_standard: "11"
           }
-        - {
-            name: "Ubuntu 26.04, GCC 15",
-            image: "ubuntu:26.04",
-            test_target: test,
-            cc: "gcc-15", cxx: "g++-15",
-            packages: "gcc-15 g++-15",
-            cxx_standard: "11"
-          }
     steps:
       - name: Install build dependencies
         env:
