@@ -73,6 +73,16 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
     throw std::invalid_argument("Possible corruption: AuxHashMap size exceeds lg_k");
   }
   const uint32_t configKmask = (1 << lgConfigK) - 1;
+  auto getSlotNo = [configKmask](uint32_t pair) {
+    const uint32_t slotNo = HllUtil<A>::getLow26(pair);
+
+    if (slotNo > configKmask) {
+      throw std::invalid_argument(
+        "Possible corruption: AuxHashMap slot number exceeds configured range");
+    }
+
+    return slotNo;
+  };
 
   AuxHashMap<A>* auxHashMap;
   std::unique_ptr<AuxHashMap<A>, std::function<void(AuxHashMap<A>*)>> aux_ptr(nullptr, make_deleter());
@@ -91,7 +101,7 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
     aux_ptr.reset(auxHashMap);
     for (uint32_t i = 0; i < auxCount; ++i) {
       const uint32_t pair = readPair(i);
-      const uint32_t slotNo = HllUtil<A>::getLow26(pair) & configKmask;
+      const uint32_t slotNo = getSlotNo(pair);
       const uint8_t value = HllUtil<A>::getValue(pair);
       auxHashMap->mustAdd(slotNo, value);
     }
@@ -105,7 +115,7 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
     for (uint32_t i = 0; i < itemsToRead; ++i) {
       const uint32_t pair = readPair(i);
       if (pair == hll_constants::EMPTY) { continue; }
-      const uint32_t slotNo = HllUtil<A>::getLow26(pair) & configKmask;
+      const uint32_t slotNo = getSlotNo(pair);
       const uint8_t value = HllUtil<A>::getValue(pair);
       auxHashMap->mustAdd(slotNo, value);
     }
@@ -139,11 +149,20 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(std::istream& is, uint8_t lgConfigK,
   aux_hash_map_ptr aux_ptr(auxHashMap, auxHashMap->make_deleter());
 
   const uint32_t configKmask = (1 << lgConfigK) - 1;
+  auto getSlotNo = [configKmask](uint32_t pair) {
+    const uint32_t slotNo = HllUtil<A>::getLow26(pair);
 
+    if (slotNo > configKmask) {
+      throw std::invalid_argument(
+        "Possible corruption: AuxHashMap slot number exceeds configured range");
+    }
+
+    return slotNo;
+  };
   if (srcCompact) {
     for (uint32_t i = 0; i < auxCount; ++i) {
       const auto pair = read<int>(is);
-      uint32_t slotNo = HllUtil<A>::getLow26(pair) & configKmask;
+      const uint32_t slotNo = getSlotNo(pair);
       uint8_t value = HllUtil<A>::getValue(pair);
       auxHashMap->mustAdd(slotNo, value);
     }
@@ -152,7 +171,7 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(std::istream& is, uint8_t lgConfigK,
     for (uint32_t i = 0; i < itemsToRead; ++i) {
       const auto pair = read<int>(is);
       if (pair == hll_constants::EMPTY) { continue; }
-      const uint32_t slotNo = HllUtil<A>::getLow26(pair) & configKmask;
+      const uint32_t slotNo = getSlotNo(pair);
       const uint8_t value = HllUtil<A>::getValue(pair);
       auxHashMap->mustAdd(slotNo, value);
     }
