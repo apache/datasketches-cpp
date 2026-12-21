@@ -12,6 +12,10 @@ concurrency:
 
 env:
   BUILD_TYPE: Release
+  # each job has its own runner (4 cores on Linux and Windows, 3 on macOS):
+  # build 4 files and run 4 test programs at a time instead of one
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+  CTEST_PARALLEL_LEVEL: 4
 
 jobs:
   build-native:
