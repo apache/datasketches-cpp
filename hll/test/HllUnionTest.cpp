@@ -314,6 +314,53 @@ TEST_CASE("hll union: check hll to hll", "[hll_union]") {
   union_two_sketches_with_overlap(1000000, 11, HLL_4);
 }
 
+TEST_CASE("hll union: HLL_6 downsampling matches direct reference", "[hll_union]") {
+
+  const uint8_t source_lg_k = 10;
+  const uint8_t union_lg_k = 8;
+  const uint64_t n = 10000;
+  const uint64_t overlap = n / 2;
+
+  // Create two HLL_6 input sketches.
+  hll_sketch sketch1(source_lg_k, HLL_6);
+  hll_sketch sketch2(source_lg_k, HLL_6);
+
+  // Create a direct reference sketch.
+  hll_sketch control(union_lg_k, HLL_8);
+
+  // Insert elements into the first sketch.
+  for (uint64_t i = 0; i < n; ++i) {
+    sketch1.update(i);
+    control.update(i);
+  }
+
+  // Insert overlapping elements into the second sketch.
+  for (uint64_t i = overlap; i < n + overlap; ++i) {
+    sketch2.update(i);
+    control.update(i);
+  }
+
+  // Merge both sketches using HLL Union.
+  hll_union u(union_lg_k);
+  u.update(sketch1);
+  u.update(sketch2);
+
+  // Serialize both results.
+  const auto actual = u.get_result(HLL_8).serialize_updatable();
+  const auto expected = control.serialize_updatable();
+
+  // HLL register array starts at the shared HLL byte-array offset.
+  constexpr size_t register_start = hll_constants::HLL_BYTE_ARR_START;
+
+  REQUIRE(actual.size() == expected.size());
+
+  // Compare the actual register arrays.
+  for (size_t i = register_start; i < actual.size(); ++i) {
+    INFO("Register index: " << (i - register_start));
+    REQUIRE(actual[i] == expected[i]);
+  }
+}
+
 static hll_sketch make_hll_sketch(uint8_t lg_config_k, uint64_t start, uint64_t end) {
   hll_sketch sketch(lg_config_k);
   for (uint64_t i = start; i < end; ++i) sketch.update(i);
