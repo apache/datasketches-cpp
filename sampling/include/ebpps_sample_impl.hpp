@@ -178,6 +178,8 @@ void ebpps_sample<T,A>::merge(FwdSample&& other) {
 
 template<typename T, typename A>
 string<A> ebpps_sample<T ,A>::to_string() const {
+  // Using a temporary stream for implementation here does not comply with AllocatorAwareContainer requirements.
+  // The stream does not support passing an allocator instance, and alternatives are complicated.
   std::ostringstream oss;
   oss << "   sample:" << std::endl;
   uint32_t idx = 0;
@@ -189,7 +191,7 @@ string<A> ebpps_sample<T ,A>::to_string() const {
   else
     oss << "NULL" << std::endl;
 
-  return oss.str();
+  return string<A>(oss.str().c_str(), allocator_);
 }
 
 template<typename T, typename A>

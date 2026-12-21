@@ -29,12 +29,16 @@
 
 namespace datasketches {
 
+namespace {
+
 // a stream buffer that accepts no output
 struct failing_buffer: std::streambuf {
 protected:
   int_type overflow(int_type) override { return traits_type::eof(); }
   std::streamsize xsputn(const char*, std::streamsize) override { return 0; }
 };
+
+} // namespace
 
 // serde reports a stream error as std::runtime_error, whether or not the stream throws exceptions
 TEST_CASE("serde: arithmetic write failure", "[common]") {

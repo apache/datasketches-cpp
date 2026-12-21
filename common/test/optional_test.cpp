@@ -25,6 +25,8 @@
 
 namespace datasketches {
 
+namespace {
+
 class tt {
 public:
   tt() = delete; // make sure it cannot be default constructed
@@ -37,6 +39,8 @@ public:
 private:
   int val_;
 };
+
+} // namespace
 
 TEST_CASE("optional", "[common]") {
   optional<tt> opt;
@@ -82,6 +86,8 @@ TEST_CASE("optional conversion", "[common]") {
   REQUIRE(*opt_d == static_cast<double>(*opt_f));
 }
 
+namespace {
+
 // counts live instances
 struct counted {
   static int live;
@@ -90,6 +96,8 @@ struct counted {
   counted(const counted& other): val(other.val) { ++live; }
   ~counted() { --live; }
 };
+
+} // namespace
 int counted::live = 0;
 
 TEST_CASE("optional emplace replaces the current value", "[common]") {

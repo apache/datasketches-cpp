@@ -33,10 +33,14 @@
 
 namespace datasketches {
 
+namespace {
+
 void println_string(std::string str) {
   unused(str);
   //std::cout << str << std::endl;
 }
+
+} // namespace
 
 TEST_CASE("coupon list: check iterator", "[coupon_list]") {
   uint8_t lgConfigK = 8;

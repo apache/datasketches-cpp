@@ -900,6 +900,9 @@ bool bloom_filter_alloc<A>::is_compatible(const bloom_filter_alloc& other) const
 
 template<typename A>
 void bloom_filter_alloc<A>::union_with(const bloom_filter_alloc& other) {
+  if (is_read_only_) {
+    throw std::logic_error("Cannot union into a read-only filter");
+  }
   if (!is_compatible(other)) {
     throw std::invalid_argument("Incompatible bloom filters");
   }
@@ -911,6 +914,9 @@ void bloom_filter_alloc<A>::union_with(const bloom_filter_alloc& other) {
 
 template<typename A>
 void bloom_filter_alloc<A>::intersect(const bloom_filter_alloc& other) {
+  if (is_read_only_) {
+    throw std::logic_error("Cannot intersect a read-only filter");
+  }
   if (!is_compatible(other)) {
     throw std::invalid_argument("Incompatible bloom filters");
   }
@@ -926,6 +932,9 @@ void bloom_filter_alloc<A>::intersect(const bloom_filter_alloc& other) {
 
 template<typename A>
 void bloom_filter_alloc<A>::invert() {
+  if (is_read_only_) {
+    throw std::logic_error("Cannot invert a read-only filter");
+  }
   allocate_bit_array();
   uint64_t bits_set = bit_array_ops::invert(bit_array_, capacity_bits_ >> 3);
   update_num_bits_set(bits_set);

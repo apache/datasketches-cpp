@@ -115,6 +115,8 @@ TEST_CASE("frequent items: to_string with items uses the allocator instance", "[
 // An allocator that counts its allocate() calls.
 static long long counting_allocations = 0;
 
+namespace {
+
 template<typename T>
 struct counting_allocator {
   using value_type = T;
@@ -127,10 +129,13 @@ struct counting_allocator {
   }
   void deallocate(T* p, std::size_t) { ::operator delete(p); }
 };
+
 template<typename T, typename U>
 bool operator==(const counting_allocator<T>&, const counting_allocator<U>&) { return true; }
 template<typename T, typename U>
 bool operator!=(const counting_allocator<T>&, const counting_allocator<U>&) { return false; }
+
+} // namespace
 
 TEST_CASE("frequent items: a purge does not allocate", "[frequent_items_sketch]") {
   using sketch = frequent_items_sketch<int, uint64_t, std::hash<int>, std::equal_to<int>, counting_allocator<int>>;

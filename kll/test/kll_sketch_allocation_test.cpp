@@ -29,6 +29,8 @@
 
 namespace datasketches {
 
+namespace {
+
 // Counts allocations, and throws std::bad_alloc on the allocation numbered fail_at (counting from 0).
 struct allocation_control {
   long count = 0;
@@ -50,10 +52,13 @@ struct failing_allocator: test_allocator<T> {
   }
 };
 
+
 template<typename T, typename U>
 bool operator==(const failing_allocator<T>& a, const failing_allocator<U>& b) { return a.control == b.control; }
 template<typename T, typename U>
 bool operator!=(const failing_allocator<T>& a, const failing_allocator<U>& b) { return !(a == b); }
+
+} // namespace
 
 using kll_double_test_sketch = kll_sketch<double, std::less<double>, test_allocator<double>>;
 using kll_string_failing_sketch = kll_sketch<std::string, std::less<std::string>, failing_allocator<std::string>>;

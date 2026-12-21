@@ -388,6 +388,8 @@ TEST_CASE("hll union: serialization is grouping independent", "[hll_union]") {
 // has outstanding are counted.
 static long long pool_bytes[2] = {0, 0};
 
+namespace {
+
 template<typename T>
 struct pool_allocator {
   using value_type = T;
@@ -404,10 +406,13 @@ struct pool_allocator {
     ::operator delete(p);
   }
 };
+
 template<typename T, typename U>
 bool operator==(const pool_allocator<T>& a, const pool_allocator<U>& b) { return a.id == b.id; }
 template<typename T, typename U>
 bool operator!=(const pool_allocator<T>& a, const pool_allocator<U>& b) { return a.id != b.id; }
+
+} // namespace
 
 using pool_hll_sketch = hll_sketch_alloc<pool_allocator<uint8_t>>;
 using pool_hll_union = hll_union_alloc<pool_allocator<uint8_t>>;

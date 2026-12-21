@@ -51,11 +51,15 @@ TEST_CASE("quantiles double", "[serde_compat]") {
   }
 }
 
+namespace {
+
 struct string_as_number_less {
   bool operator()(const std::string& a, const std::string& b) const {
     return std::stoi(a) < std::stoi(b);
   }
 };
+
+} // namespace
 
 TEST_CASE("quantiles string", "[serde_compat]") {
   const unsigned n_arr[] = {0, 1, 10, 100, 1000, 10000, 100000, 1000000};

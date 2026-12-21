@@ -131,6 +131,14 @@ TEST_CASE("ebpps merge heavier sketch by const reference with an application all
   REQUIRE(heavy.get_n() == 100);
 }
 
+TEST_CASE("ebpps: to_string and items_to_string with an application allocator", "[ebpps_sketch]") {
+  using sketch = ebpps_sketch<int, ebpps_test_alloc::plain_allocator<int>>;
+  sketch sk(5);
+  for (int i = 0; i < 10; ++i) sk.update(i);
+  REQUIRE(sk.to_string().find("### EBPPS Sketch SUMMARY:") != std::string::npos);
+  REQUIRE(sk.items_to_string().find("   partial: ") != std::string::npos);
+}
+
 
 TEST_CASE("ebpps: stream reader allocates as the data arrives", "[ebpps_sketch][test_type]") {
   ebpps_test_sketch sketch(10, 0);

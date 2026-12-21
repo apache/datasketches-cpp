@@ -350,8 +350,8 @@ TEST_CASE("serialize deserialize bytes many values with buffer", "[tdigest]") {
 }
 
 TEST_CASE("serialize bytes with header", "[tdigest]") {
-  const unsigned header_size_bytes = 7;
-  auto check = [header_size_bytes](const tdigest<double>& td, bool with_buffer) {
+  static const unsigned header_size_bytes = 7; // static: the lambda uses it without a capture on every compiler
+  auto check = [](const tdigest<double>& td, bool with_buffer) {
     auto bytes = td.serialize(header_size_bytes, with_buffer);
     auto bytes_no_header = td.serialize(0, with_buffer);
     REQUIRE(bytes.size() == header_size_bytes + bytes_no_header.size());
@@ -710,6 +710,8 @@ TEST_CASE("quantile above the last centroid does not exceed max", "[tdigest]") {
   }
 }
 
+namespace {
+
 tdigest_double sketch_from_centroids(double min, double max,
     std::initializer_list<std::pair<double, uint64_t>> centroids) {
   const auto num_centroids = static_cast<uint32_t>(centroids.size());
@@ -730,6 +732,8 @@ tdigest_double sketch_from_centroids(double min, double max,
   }
   return tdigest_double::deserialize(bytes.data(), bytes.size());
 }
+
+} // namespace
 
 TEST_CASE("quantile with a last centroid of weight 2 returns max", "[tdigest]") {
   // weight == total - 1 and last weight == 2 is 0/0 unless that case returns max.

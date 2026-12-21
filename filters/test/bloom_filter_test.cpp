@@ -554,4 +554,34 @@ TEST_CASE("bloom_filter: an update through a writable wrap keeps the image valid
   REQUIRE(reader.get_bits_used() == writable.get_bits_used());
 }
 
+TEST_CASE("bloom_filter: set operations reject a read-only filter", "[bloom_filter]") {
+  auto bf = bloom_filter::builder::create_by_size(1024, 3, 1234);
+  auto other = bloom_filter::builder::create_by_size(1024, 3, 1234);
+  const auto empty = bloom_filter::builder::create_by_size(1024, 3, 1234);
+  for (uint64_t i = 0; i < 10; ++i) {
+    bf.update(i);
+    other.update(i + 5);
+  }
+  const auto bytes = bf.serialize();
+  const auto original = bytes;
+
+  auto read_only = bloom_filter::wrap(bytes.data(), bytes.size());
+  REQUIRE(read_only.is_read_only());
+  REQUIRE_THROWS_AS(read_only.union_with(other), std::logic_error);
+  REQUIRE_THROWS_AS(read_only.union_with(empty), std::logic_error);
+  REQUIRE_THROWS_AS(read_only.intersect(other), std::logic_error);
+  REQUIRE_THROWS_AS(read_only.intersect(empty), std::logic_error);
+  REQUIRE_THROWS_AS(read_only.invert(), std::logic_error);
+  REQUIRE(bytes == original);
+
+  // a read-only filter can still be the other operand
+  REQUIRE_NOTHROW(other.union_with(read_only));
+  for (uint64_t i = 0; i < 15; ++i) {
+    REQUIRE(other.query(i));
+  }
+  REQUIRE_NOTHROW(other.intersect(read_only));
+  REQUIRE(other.get_bits_used() == bf.get_bits_used());
+  REQUIRE(bytes == original);
+}
+
 } // namespace datasketches

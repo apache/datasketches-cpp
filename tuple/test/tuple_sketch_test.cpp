@@ -29,7 +29,8 @@ namespace datasketches {
 using three_doubles = std::tuple<double, double, double>;
 
 // this is needed for a test below, but should be defined here
-std::ostream& operator<<(std::ostream& os, const three_doubles& tuple) {
+// (inline: no test calls it today, only the commented-out to_string calls)
+inline std::ostream& operator<<(std::ostream& os, const three_doubles& tuple) {
   os << std::get<0>(tuple) << ", " << std::get<1>(tuple) << ", " << std::get<2>(tuple);
   return os;
 }
@@ -328,6 +329,8 @@ TEST_CASE("tuple sketch float: exact mode", "[tuple_sketch]") {
   REQUIRE(update_sketch.is_ordered());
 }
 
+namespace {
+
 template<typename T>
 class max_value_policy {
 public:
@@ -337,6 +340,8 @@ public:
 private:
   T initial_value;
 };
+
+} // namespace
 
 using max_float_update_tuple_sketch = update_tuple_sketch<float, float, max_value_policy<float>>;
 
@@ -358,6 +363,8 @@ TEST_CASE("tuple sketch: float, custom policy", "[tuple_sketch]") {
   REQUIRE(sum == 22); // 5 + 10 + 7
 }
 
+namespace {
+
 struct three_doubles_update_policy {
   std::tuple<double, double, double> create() const {
     return std::tuple<double, double, double>(0, 0, 0);
@@ -368,6 +375,8 @@ struct three_doubles_update_policy {
     std::get<2>(summary) += std::get<2>(update);
   }
 };
+
+} // namespace
 
 TEST_CASE("tuple sketch: tuple of doubles", "[tuple_sketch]") {
   using three_doubles_update_tuple_sketch = update_tuple_sketch<three_doubles, three_doubles, three_doubles_update_policy>;

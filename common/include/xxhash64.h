@@ -51,7 +51,9 @@ public:
     const unsigned char* data = (const unsigned char*)input;
 
     // unprocessed old data plus new data still fit in temporary buffer ?
-    if (bufferSize + length < MaxBufferSize)
+    // (bufferSize < MaxBufferSize always; checking it first lets compilers see that
+    // the copy stays in the buffer, and keeps MaxBufferSize - bufferSize from wrapping)
+    if (bufferSize < MaxBufferSize && length < MaxBufferSize - bufferSize)
     {
       // just add new data
       while (length-- > 0)

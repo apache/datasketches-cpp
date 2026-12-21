@@ -30,6 +30,8 @@ namespace datasketches {
 
 static const bool ALLOCATOR_TEST_DEBUG = false;
 
+namespace {
+
 struct test_type_replace_policy {
   test_type create() const { return test_type(0); }
   void update(test_type& summary, const test_type& update) const {
@@ -43,6 +45,8 @@ struct test_type_replace_policy {
     if (ALLOCATOR_TEST_DEBUG) std::cerr << "policy::update rvalue end" << std::endl;
   }
 };
+
+} // namespace
 
 using update_tuple_sketch_test =
     update_tuple_sketch<test_type, test_type, test_type_replace_policy, test_allocator<test_type>>;
