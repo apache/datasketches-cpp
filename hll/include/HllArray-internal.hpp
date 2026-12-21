@@ -128,6 +128,13 @@ HllArray<A>* HllArray<A>::newHll(const void* bytes, size_t len, const A& allocat
   uint32_t numAtCurMin, auxCount;
   std::memcpy(&numAtCurMin, data + hll_constants::CUR_MIN_COUNT_INT, sizeof(int));
   std::memcpy(&auxCount, data + hll_constants::AUX_COUNT_INT, sizeof(int));
+
+  // Validate the number of registers at the current minimum.
+  const uint32_t configK = 1u << lgK;
+  if (numAtCurMin > configK) {
+    throw std::invalid_argument("numAtCurMin exceeds the number of registers");
+  }
+
   checkAuxCount(auxCount, tgtHllType);
 
   AuxHashMap<A>* auxHashMap = nullptr;
@@ -206,6 +213,13 @@ HllArray<A>* HllArray<A>::newHll(std::istream& is, const A& allocator) {
 
   const auto numAtCurMin = read<uint32_t>(is);
   const auto auxCount = read<uint32_t>(is);
+
+  // Validate the number of registers at the current minimum.
+  const uint32_t configK = 1u << lgK;
+  if (numAtCurMin > configK) {
+    throw std::invalid_argument("numAtCurMin exceeds the number of registers");
+  }
+
   checkAuxCount(auxCount, tgtHllType);
   sketch->putNumAtCurMin(numAtCurMin);
   
