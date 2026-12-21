@@ -141,49 +141,15 @@ auto compact_array_tuple_sketch<Array, Allocator>::serialize(unsigned header_siz
 }
 
 template<typename Array, typename Allocator>
-compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, Allocator>::deserialize(std::istream& is, uint64_t seed, const Allocator& allocator) {
-  read<uint8_t>(is); // unused
-  const auto serial_version = read<uint8_t>(is);
-  const auto family = read<uint8_t>(is);
-  const auto type = read<uint8_t>(is);
-  const auto flags_byte = read<uint8_t>(is);
-  const auto num_values = read<uint8_t>(is);
-  const auto seed_hash = read<uint16_t>(is);
-  checker<true>::check_serial_version(serial_version, SERIAL_VERSION);
-  checker<true>::check_sketch_family(family, SKETCH_FAMILY);
-  checker<true>::check_sketch_type(type, SKETCH_TYPE);
-  const bool has_entries = flags_byte & (1 << flags::HAS_ENTRIES);
-  if (has_entries) checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
-
-  const auto theta = read<uint64_t>(is);
-  std::vector<Entry, AllocEntry> entries(allocator);
-  if (has_entries) {
-    const auto num_entries = read<uint32_t>(is);
-    read<uint32_t>(is); // unused
-    // num_entries is not trusted until the entries arrive: grow the keys and entries as they do
-    std::vector<uint64_t, AllocU64> keys(allocator);
-    read_in_chunks(is, keys, num_entries);
-    if (!is.good()) throw std::runtime_error("error reading from std::istream");
-    entries.reserve(num_entries);
-    for (size_t i = 0; i < num_entries; ++i) {
-      Array summary(num_values, 0, allocator);
-      read(is, summary.data(), num_values * sizeof(typename Array::value_type));
-      if (!is.good()) throw std::runtime_error("error reading from std::istream");
-      entries.emplace_back(keys[i], std::move(summary));
-    }
-  }
-  if (!is.good()) throw std::runtime_error("error reading from std::istream");
-  const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
-  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  compact_array_tuple_sketch<Array, Allocator> sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries), num_values);
-  sketch.check_entries();
-  return sketch;
+size_t compact_array_tuple_sketch<Array, Allocator>::header_size_bytes(const char* ptr) {
+  uint8_t flags_byte;
+  copy_from_mem(ptr + 4, flags_byte);
+  return (flags_byte & (1 << flags::HAS_ENTRIES)) ? 24 : 16;
 }
 
 template<typename Array, typename Allocator>
-compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, Allocator>::deserialize(const void* bytes, size_t size, uint64_t seed, const Allocator& allocator) {
+auto compact_array_tuple_sketch<Array, Allocator>::parse_header(const char* ptr, size_t size, uint64_t seed) -> header_data {
   ensure_minimum_memory(size, 16);
-  const char* ptr = static_cast<const char*>(bytes);
   ptr += sizeof(uint8_t); // unused
   uint8_t serial_version;
   ptr += copy_from_mem(ptr, serial_version);
@@ -200,30 +166,73 @@ compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, A
   checker<true>::check_serial_version(serial_version, SERIAL_VERSION);
   checker<true>::check_sketch_family(family, SKETCH_FAMILY);
   checker<true>::check_sketch_type(type, SKETCH_TYPE);
+  const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
   const bool has_entries = flags_byte & (1 << flags::HAS_ENTRIES);
   if (has_entries) checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
 
   uint64_t theta;
   ptr += copy_from_mem(ptr, theta);
-  std::vector<Entry, AllocEntry> entries(allocator);
+  uint32_t num_entries = 0;
   if (has_entries) {
     ensure_minimum_memory(size, 24);
-    uint32_t num_entries;
     ptr += copy_from_mem(ptr, num_entries);
     ptr += sizeof(uint32_t); // unused
-    ensure_minimum_memory(size, 24 + (sizeof(uint64_t) + sizeof(typename Array::value_type) * num_values) * num_entries);
-    entries.reserve(num_entries);
-    std::vector<uint64_t, AllocU64> keys(num_entries, 0, allocator);
-    ptr += copy_from_mem(ptr, keys.data(), sizeof(uint64_t) * num_entries);
-    for (size_t i = 0; i < num_entries; ++i) {
-      Array summary(num_values, 0, allocator);
-      ptr += copy_from_mem(ptr, summary.data(), num_values * sizeof(typename Array::value_type));
+  }
+  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
+  return {is_empty, is_ordered, has_entries, num_values, seed_hash, num_entries, theta};
+}
+
+template<typename Array, typename Allocator>
+compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, Allocator>::deserialize(std::istream& is, uint64_t seed, const Allocator& allocator) {
+  // Read the preamble, then decode it with the same parser as the bytes reader.
+  char header[24];
+  read(is, header, 16);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const size_t header_size = header_size_bytes(header);
+  read(is, header + 16, header_size - 16);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const auto data = parse_header(header, header_size, seed);
+
+  std::vector<Entry, AllocEntry> entries(allocator);
+  if (data.has_entries) {
+    // num_entries is not trusted until the entries arrive: grow the keys and entries as they do
+    std::vector<uint64_t, AllocU64> keys(allocator);
+    read_in_chunks(is, keys, data.num_entries);
+    if (!is.good()) throw std::runtime_error("error reading from std::istream");
+    entries.reserve(data.num_entries);
+    for (size_t i = 0; i < data.num_entries; ++i) {
+      Array summary(data.num_values, 0, allocator);
+      read(is, summary.data(), data.num_values * sizeof(typename Array::value_type));
+      if (!is.good()) throw std::runtime_error("error reading from std::istream");
       entries.emplace_back(keys[i], std::move(summary));
     }
   }
-  const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
-  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  compact_array_tuple_sketch<Array, Allocator> sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries), num_values);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  compact_array_tuple_sketch<Array, Allocator> sketch(data.is_empty, data.is_ordered, data.seed_hash, data.theta,
+      std::move(entries), data.num_values);
+  sketch.check_entries();
+  return sketch;
+}
+
+template<typename Array, typename Allocator>
+compact_array_tuple_sketch<Array, Allocator> compact_array_tuple_sketch<Array, Allocator>::deserialize(const void* bytes, size_t size, uint64_t seed, const Allocator& allocator) {
+  const char* base = static_cast<const char*>(bytes);
+  const auto data = parse_header(base, size, seed);
+  const char* ptr = base + header_size_bytes(base);
+  std::vector<Entry, AllocEntry> entries(allocator);
+  if (data.has_entries) {
+    ensure_minimum_memory(size, 24 + (sizeof(uint64_t) + sizeof(typename Array::value_type) * data.num_values) * data.num_entries);
+    entries.reserve(data.num_entries);
+    std::vector<uint64_t, AllocU64> keys(data.num_entries, 0, allocator);
+    ptr += copy_from_mem(ptr, keys.data(), sizeof(uint64_t) * data.num_entries);
+    for (size_t i = 0; i < data.num_entries; ++i) {
+      Array summary(data.num_values, 0, allocator);
+      ptr += copy_from_mem(ptr, summary.data(), data.num_values * sizeof(typename Array::value_type));
+      entries.emplace_back(keys[i], std::move(summary));
+    }
+  }
+  compact_array_tuple_sketch<Array, Allocator> sketch(data.is_empty, data.is_ordered, data.seed_hash, data.theta,
+      std::move(entries), data.num_values);
   sketch.check_entries();
   return sketch;
 }

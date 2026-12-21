@@ -476,74 +476,19 @@ auto compact_tuple_sketch<S, A>::serialize(unsigned header_size_bytes, const Ser
 }
 
 template<typename S, typename A>
-template<typename SerDe>
-compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(std::istream& is, uint64_t seed, const SerDe& sd, const A& allocator) {
-  const auto preamble_longs = read<uint8_t>(is);
-  const auto serial_version = read<uint8_t>(is);
-  const auto family = read<uint8_t>(is);
-  const auto type = read<uint8_t>(is);
-  const auto unused = read<uint8_t>(is);
-  const auto flags_byte = read<uint8_t>(is);
-  const auto seed_hash = read<uint16_t>(is);
-  if (serial_version != SERIAL_VERSION && serial_version != SERIAL_VERSION_LEGACY) {
-    throw std::invalid_argument("serial version mismatch: expected " + std::to_string(SERIAL_VERSION) + " or "
-        + std::to_string(SERIAL_VERSION_LEGACY) + ", actual " + std::to_string(serial_version));
-  }
-  checker<true>::check_sketch_family(family, SKETCH_FAMILY);
-  if (type != SKETCH_TYPE && type != SKETCH_TYPE_LEGACY) {
-    throw std::invalid_argument("sketch type mismatch: expected " + std::to_string(SKETCH_TYPE) + " or "
-        + std::to_string(SKETCH_TYPE_LEGACY) + ", actual " + std::to_string(type));
-  }
+size_t compact_tuple_sketch<S, A>::header_size_bytes(const char* ptr) {
+  uint8_t preamble_longs;
+  copy_from_mem(ptr, preamble_longs);
+  uint8_t flags_byte;
+  copy_from_mem(ptr + 5, flags_byte);
   const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
-  if (!is_empty) checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
-  if (is_empty && serial_version == SERIAL_VERSION) {
-    check_empty_v3(static_cast<uint64_t>(preamble_longs) | static_cast<uint64_t>(serial_version) << 8
-        | static_cast<uint64_t>(family) << 16 | static_cast<uint64_t>(type) << 24
-        | static_cast<uint64_t>(unused) << 32 | static_cast<uint64_t>(flags_byte) << 40
-        | static_cast<uint64_t>(seed_hash) << 48);
-  }
-
-  uint64_t theta = theta_constants::MAX_THETA;
-  uint32_t num_entries = 0;
-  if (!is_empty) {
-    if (preamble_longs == 1) {
-      num_entries = 1;
-    } else if (preamble_longs == 2 || preamble_longs == 3) {
-      num_entries = read<uint32_t>(is);
-      read<uint32_t>(is); // unused
-      if (preamble_longs == 3) {
-        theta = read<uint64_t>(is);
-      }
-    } else {
-      throw std::invalid_argument("Possible corruption: non-empty sketch with " + std::to_string(preamble_longs)
-          + " preamble longs, expected 1, 2 or 3");
-    }
-  }
-  A alloc(allocator);
-  std::vector<Entry, AllocEntry> entries(alloc);
-  if (!is_empty) {
-    // num_entries is not trusted until the entries arrive: grow the entries as they do, and stop at a failed read
-    std::unique_ptr<S, deleter_of_summaries> summary(alloc.allocate(1), deleter_of_summaries(1, false, allocator));
-    for (size_t i = 0; i < num_entries; ++i) {
-      const auto key = read<uint64_t>(is);
-      if (!is.good()) throw std::runtime_error("error reading from std::istream");
-      sd.deserialize(is, summary.get(), 1);
-      entries.emplace_back(key, std::move(*summary));
-      (*summary).~S();
-    }
-  }
-  if (!is.good()) throw std::runtime_error("error reading from std::istream");
-  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  compact_tuple_sketch sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries));
-  sketch.check_entries();
-  return sketch;
+  if (!is_empty && (preamble_longs == 2 || preamble_longs == 3)) return static_cast<size_t>(preamble_longs) << 3;
+  return sizeof(uint64_t);
 }
 
 template<typename S, typename A>
-template<typename SerDe>
-compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(const void* bytes, size_t size, uint64_t seed, const SerDe& sd, const A& allocator) {
+auto compact_tuple_sketch<S, A>::parse_header(const char* ptr, size_t size, uint64_t seed) -> header_data {
   ensure_minimum_memory(size, 8);
-  const char* ptr = static_cast<const char*>(bytes);
   const char* base = ptr;
   uint8_t preamble_longs;
   ptr += copy_from_mem(ptr, preamble_longs);
@@ -577,7 +522,6 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(const void* b
 
   uint64_t theta = theta_constants::MAX_THETA;
   uint32_t num_entries = 0;
-
   if (!is_empty) {
     if (preamble_longs == 1) {
       num_entries = 1;
@@ -593,14 +537,55 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(const void* b
           + " preamble longs, expected 1, 2 or 3");
     }
   }
-  const size_t keys_size_bytes = sizeof(uint64_t) * num_entries;
+  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
+  return {is_empty, is_ordered, seed_hash, num_entries, theta};
+}
+
+template<typename S, typename A>
+template<typename SerDe>
+compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(std::istream& is, uint64_t seed, const SerDe& sd, const A& allocator) {
+  // Read the preamble, then decode it with the same parser as the bytes reader.
+  char header[24];
+  read(is, header, 8);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const size_t header_size = header_size_bytes(header);
+  read(is, header + 8, header_size - 8);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const auto data = parse_header(header, header_size, seed);
+
+  A alloc(allocator);
+  std::vector<Entry, AllocEntry> entries(alloc);
+  if (!data.is_empty) {
+    // num_entries is not trusted until the entries arrive: grow the entries as they do, and stop at a failed read
+    std::unique_ptr<S, deleter_of_summaries> summary(alloc.allocate(1), deleter_of_summaries(1, false, allocator));
+    for (size_t i = 0; i < data.num_entries; ++i) {
+      const auto key = read<uint64_t>(is);
+      if (!is.good()) throw std::runtime_error("error reading from std::istream");
+      sd.deserialize(is, summary.get(), 1);
+      entries.emplace_back(key, std::move(*summary));
+      (*summary).~S();
+    }
+  }
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  compact_tuple_sketch sketch(data.is_empty, data.is_ordered, data.seed_hash, data.theta, std::move(entries));
+  sketch.check_entries();
+  return sketch;
+}
+
+template<typename S, typename A>
+template<typename SerDe>
+compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(const void* bytes, size_t size, uint64_t seed, const SerDe& sd, const A& allocator) {
+  const char* base = static_cast<const char*>(bytes);
+  const auto data = parse_header(base, size, seed);
+  const char* ptr = base + header_size_bytes(base);
+  const size_t keys_size_bytes = sizeof(uint64_t) * data.num_entries;
   ensure_minimum_memory(size, ptr - base + keys_size_bytes);
   A alloc(allocator);
   std::vector<Entry, AllocEntry> entries(alloc);
-  if (!is_empty) {
-    entries.reserve(num_entries);
+  if (!data.is_empty) {
+    entries.reserve(data.num_entries);
     std::unique_ptr<S, deleter_of_summaries> summary(alloc.allocate(1), deleter_of_summaries(1, false, allocator));
-    for (size_t i = 0; i < num_entries; ++i) {
+    for (size_t i = 0; i < data.num_entries; ++i) {
       uint64_t key;
       ensure_minimum_memory(base + size - ptr, sizeof(uint64_t));
       ptr += copy_from_mem(ptr, key);
@@ -609,8 +594,7 @@ compact_tuple_sketch<S, A> compact_tuple_sketch<S, A>::deserialize(const void* b
       (*summary).~S();
     }
   }
-  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  compact_tuple_sketch sketch(is_empty, is_ordered, seed_hash, theta, std::move(entries));
+  compact_tuple_sketch sketch(data.is_empty, data.is_ordered, data.seed_hash, data.theta, std::move(entries));
   sketch.check_entries();
   return sketch;
 }

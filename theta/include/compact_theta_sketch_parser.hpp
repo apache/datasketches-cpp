@@ -37,7 +37,38 @@ public:
     uint8_t entry_bits;
   };
 
+  /**
+   * Parses a compact sketch image and checks that it holds all of its entries.
+   * @param ptr pointer to the image
+   * @param size size of the image in bytes
+   * @param seed the expected seed
+   * @param dump_on_error whether a size error includes a hex dump of the image
+   * @return the decoded preamble, with a pointer to the entries
+   */
   static compact_theta_sketch_data parse(const void* ptr, size_t size, uint64_t seed, bool dump_on_error = false);
+
+  /**
+   * Parses the preamble of a compact sketch image: everything before the entries.
+   * Both readers use it: the bytes reader on the whole image, the stream reader on the
+   * preamble only, read from the stream first.
+   * entries_start_ptr points just past the preamble, which is header_size_bytes(ptr) long.
+   * Nothing at or past it is read.
+   * @param ptr pointer to the image or to its preamble
+   * @param size size available at ptr in bytes
+   * @param seed the expected seed
+   * @param dump_on_error whether a size error includes a hex dump of the image
+   * @return the decoded preamble
+   */
+  static compact_theta_sketch_data parse_header(const void* ptr, size_t size, uint64_t seed, bool dump_on_error = false);
+
+  /**
+   * Size of the preamble in bytes, from its first 8 bytes: serial version, preamble longs, flags
+   * and, for serial version 4, the number of bytes that hold the entry count.
+   * A malformed preamble gives the size that lets parse_header() reject it.
+   * @param ptr pointer to at least 8 bytes of the image
+   * @return the size of the preamble, from 8 to 20 bytes
+   */
+  static size_t header_size_bytes(const void* ptr);
   static void check_v4_entry_bits(uint8_t entry_bits);
   static void check_v4_num_entries_bytes(uint8_t num_entries_bytes);
 

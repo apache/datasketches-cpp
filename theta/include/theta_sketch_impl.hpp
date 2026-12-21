@@ -618,152 +618,39 @@ auto compact_theta_sketch_alloc<A>::serialize_version_4(unsigned header_size_byt
 
 template<typename A>
 compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize(std::istream& is, uint64_t seed, const A& allocator) {
-  const auto preamble_longs = read<uint8_t>(is);
-  const auto serial_version = read<uint8_t>(is);
-  const auto type = read<uint8_t>(is);
-  checker<true>::check_sketch_type(type, SKETCH_TYPE);
-  compact_theta_sketch_alloc sketch = [&]() -> compact_theta_sketch_alloc {
-    switch (serial_version) {
-      case 4:
-        return deserialize_v4(preamble_longs, is, seed, allocator);
-      case 3:
-        return deserialize_v3(preamble_longs, is, seed, allocator);
-      case 1:
-        return deserialize_v1(preamble_longs, is, seed, allocator);
-      case 2:
-        return deserialize_v2(preamble_longs, is, seed, allocator);
-      default:
-        throw std::invalid_argument("unexpected sketch serialization version " + std::to_string(serial_version));
+  // Read the preamble, then decode it with the same parser as the bytes reader.
+  // The longest preamble is 20 bytes (serial version 4 with theta and a 4-byte entry count).
+  uint64_t header[3];
+  read(is, header, sizeof(uint64_t));
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const size_t header_size = compact_theta_sketch_parser<true>::header_size_bytes(header);
+  read(is, reinterpret_cast<uint8_t*>(header) + sizeof(uint64_t), header_size - sizeof(uint64_t));
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  const auto data = compact_theta_sketch_parser<true>::parse_header(header, header_size, seed);
+
+  // num_entries is not trusted until the entries arrive: grow the entries as they do
+  std::vector<uint64_t, A> entries(allocator);
+  if (!data.is_empty) {
+    if (data.entry_bits == 64) { // versions 1 to 3
+      read_in_chunks(is, entries, data.num_entries);
+    } else { // version 4
+      read_v4_entries(is, entries, data.num_entries, data.entry_bits, allocator);
     }
-  }();
+  }
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  compact_theta_sketch_alloc sketch(data.is_empty, data.is_ordered, data.seed_hash, data.theta, std::move(entries));
   sketch.check_entries();
   return sketch;
 }
 
 template<typename A>
-compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v1(
-    uint8_t, std::istream& is, uint64_t seed, const A& allocator)
+void compact_theta_sketch_alloc<A>::read_v4_entries(std::istream& is, std::vector<uint64_t, A>& entries,
+    uint32_t num_entries, uint8_t entry_bits, const A& allocator)
 {
-  const auto seed_hash = compute_seed_hash(seed);
-  read<uint8_t>(is); // unused
-  read<uint32_t>(is); // unused
-  const auto num_entries = read<uint32_t>(is);
-  read<uint32_t>(is); //unused
-  const auto theta = read<uint64_t>(is);
-  std::vector<uint64_t, A> entries(allocator);
-  bool is_empty = (num_entries == 0) && (theta == theta_constants::MAX_THETA);
-  if (!is_empty) read_in_chunks(is, entries, num_entries); // num_entries is not trusted until they arrive
-  if (!is.good()) throw std::runtime_error("error reading from std::istream");
-  return compact_theta_sketch_alloc(is_empty, true, seed_hash, theta, std::move(entries));
-}
-
-template<typename A>
-compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v2(
-    uint8_t preamble_longs, std::istream& is, uint64_t seed, const A& allocator)
-{
-  read<uint8_t>(is); // unused
-  read<uint16_t>(is); // unused
-  const uint16_t seed_hash = read<uint16_t>(is);
-  checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
-  if (preamble_longs == 1) {
-    if (!is.good()) throw std::runtime_error("error reading from std::istream");
-    std::vector<uint64_t, A> entries(0, 0, allocator);
-    return compact_theta_sketch_alloc(true, true, seed_hash, theta_constants::MAX_THETA, std::move(entries));
-  } else if (preamble_longs == 2) {
-    const uint32_t num_entries = read<uint32_t>(is);
-    read<uint32_t>(is); // unused
-    std::vector<uint64_t, A> entries(allocator);
-    if (num_entries == 0) {
-      return compact_theta_sketch_alloc(true, true, seed_hash, theta_constants::MAX_THETA, std::move(entries));
-    }
-    read_in_chunks(is, entries, num_entries); // num_entries is not trusted until they arrive
-    if (!is.good()) throw std::runtime_error("error reading from std::istream");
-    return compact_theta_sketch_alloc(false, true, seed_hash, theta_constants::MAX_THETA, std::move(entries));
-  } else if (preamble_longs == 3) {
-    const uint32_t num_entries = read<uint32_t>(is);
-    read<uint32_t>(is); // unused
-    const auto theta = read<uint64_t>(is);
-    bool is_empty = (num_entries == 0) && (theta == theta_constants::MAX_THETA);
-    std::vector<uint64_t, A> entries(allocator);
-    if (is_empty) {
-      if (!is.good()) throw std::runtime_error("error reading from std::istream");
-      return compact_theta_sketch_alloc(true, true, seed_hash, theta, std::move(entries));
-    } else {
-      read_in_chunks(is, entries, num_entries); // num_entries is not trusted until they arrive
-      if (!is.good()) throw std::runtime_error("error reading from std::istream");
-      return compact_theta_sketch_alloc(false, true, seed_hash, theta, std::move(entries));
-    }
-  } else {
-    throw std::invalid_argument(std::to_string(preamble_longs) + " longs of premable, but expected 1, 2, or 3");
-  }
-}
-
-template<typename A>
-compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v3(
-    uint8_t preamble_longs, std::istream& is, uint64_t seed, const A& allocator)
-{
-  const auto unused16 = read<uint16_t>(is);
-  const auto flags_byte = read<uint8_t>(is);
-  const auto seed_hash = read<uint16_t>(is);
-  const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
-  if (is_empty) {
-    const uint64_t pre0 = static_cast<uint64_t>(preamble_longs)
-        | (static_cast<uint64_t>(UNCOMPRESSED_SERIAL_VERSION) << 8)
-        | (static_cast<uint64_t>(SKETCH_TYPE) << 16)
-        | (static_cast<uint64_t>(unused16) << 24)
-        | (static_cast<uint64_t>(flags_byte) << 40)
-        | (static_cast<uint64_t>(seed_hash) << 48);
-    compact_theta_sketch_parser<true>::check_empty_v3(pre0, compute_seed_hash(seed));
-    if (preamble_longs == 3) {
-      const auto num_entries = read<uint32_t>(is);
-      read<uint32_t>(is); // unused
-      read<uint64_t>(is); // theta is ignored, empty implies theta = 1.0
-      if (num_entries != 0) throw std::invalid_argument("legacy empty compact sketch has entries");
-    }
-  } else {
-    checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
-  }
-  uint64_t theta = theta_constants::MAX_THETA;
-  uint32_t num_entries = 0;
-  if (!is_empty) {
-    if (preamble_longs == 1) {
-      num_entries = 1;
-    } else {
-      num_entries = read<uint32_t>(is);
-      read<uint32_t>(is); // unused
-      if (preamble_longs > 2) theta = read<uint64_t>(is);
-    }
-  }
-  std::vector<uint64_t, A> entries(allocator);
-  if (!is_empty) read_in_chunks(is, entries, num_entries); // num_entries is not trusted until they arrive
-  const bool is_ordered = flags_byte & (1 << flags::IS_ORDERED);
-  if (!is.good()) throw std::runtime_error("error reading from std::istream");
-  return compact_theta_sketch_alloc(is_empty, is_ordered, seed_hash, theta, std::move(entries));
-}
-
-template<typename A>
-compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v4(
-    uint8_t preamble_longs, std::istream& is, uint64_t seed, const A& allocator)
-{
-  const auto entry_bits = read<uint8_t>(is);
-  compact_theta_sketch_parser<true>::check_v4_entry_bits(entry_bits);
-  const auto num_entries_bytes = read<uint8_t>(is);
-  compact_theta_sketch_parser<true>::check_v4_num_entries_bytes(num_entries_bytes);
-  read<uint8_t>(is); // flags: like the bytes parser, take a version 4 sketch as ordered and not empty
-  const auto seed_hash = read<uint16_t>(is);
-  checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
-  uint64_t theta = theta_constants::MAX_THETA;
-  if (preamble_longs > 1) theta = read<uint64_t>(is);
-  uint32_t num_entries = 0;
-  for (unsigned i = 0; i < num_entries_bytes; ++i) {
-    num_entries |= read<uint8_t>(is) << (i << 3);
-  }
   vector_bytes buffer(entry_bits, 0, allocator); // block of 8 entries takes entry_bits bytes
-  // num_entries is not trusted until they arrive: grow the entries as the blocks do
-  std::vector<uint64_t, A> entries(allocator);
 
   // unpack blocks of 8 deltas
-  unsigned i;
+  uint32_t i;
   for (i = 0; i + 7 < num_entries; i += 8) {
     read(is, buffer.data(), buffer.size());
     if (!is.good()) throw std::runtime_error("error reading from std::istream");
@@ -785,7 +672,6 @@ compact_theta_sketch_alloc<A> compact_theta_sketch_alloc<A>::deserialize_v4(
     entries[i] += previous;
     previous = entries[i];
   }
-  return compact_theta_sketch_alloc(false, true, seed_hash, theta, std::move(entries));
 }
 
 template<typename A>

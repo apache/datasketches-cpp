@@ -34,6 +34,47 @@ T whole_bytes_to_hold_bits(T bits) {
 
 template<bool dummy>
 auto compact_theta_sketch_parser<dummy>::parse(const void* ptr, size_t size, uint64_t seed, bool dump_on_error) -> compact_theta_sketch_data {
+  const auto data = parse_header(ptr, size, seed, dump_on_error);
+  if (!data.is_empty) {
+    const size_t entries_offset_bytes = static_cast<const uint8_t*>(data.entries_start_ptr) - static_cast<const uint8_t*>(ptr);
+    const uint64_t entries_bytes = data.entry_bits == 64
+        ? static_cast<uint64_t>(data.num_entries) * sizeof(uint64_t)
+        : whole_bytes_to_hold_bits(static_cast<uint64_t>(data.entry_bits) * data.num_entries);
+    check_memory_size(ptr, size, entries_offset_bytes + entries_bytes, dump_on_error);
+  }
+  return data;
+}
+
+template<bool dummy>
+size_t compact_theta_sketch_parser<dummy>::header_size_bytes(const void* ptr) {
+  const uint8_t* bytes = static_cast<const uint8_t*>(ptr);
+  const uint8_t preamble_longs = bytes[COMPACT_SKETCH_PRE_LONGS_BYTE];
+  switch (bytes[COMPACT_SKETCH_SERIAL_VERSION_BYTE]) {
+  case 4: {
+    const size_t size = preamble_longs > 1 ? COMPACT_SKETCH_V4_PACKED_DATA_ESTIMATION_BYTE : COMPACT_SKETCH_V4_PACKED_DATA_EXACT_BYTE;
+    const uint8_t num_entries_bytes = bytes[COMPACT_SKETCH_V4_NUM_ENTRIES_BYTES_BYTE];
+    // a count size out of range is rejected before the count is read
+    if (num_entries_bytes < 1 || num_entries_bytes > sizeof(uint32_t)) return size;
+    return size + num_entries_bytes;
+  }
+  case 3:
+    if (bytes[COMPACT_SKETCH_FLAGS_BYTE] & (1 << COMPACT_SKETCH_IS_EMPTY_FLAG)) {
+      return preamble_longs == 3 ? COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 * sizeof(uint64_t) : sizeof(uint64_t);
+    }
+    if (preamble_longs == 1) return sizeof(uint64_t);
+    return (preamble_longs > 2 ? COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 : COMPACT_SKETCH_ENTRIES_EXACT_U64) * sizeof(uint64_t);
+  case 2:
+    if (preamble_longs == 2 || preamble_longs == 3) return preamble_longs * sizeof(uint64_t);
+    return sizeof(uint64_t);
+  case 1:
+    return COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 * sizeof(uint64_t);
+  default:
+    return sizeof(uint64_t);
+  }
+}
+
+template<bool dummy>
+auto compact_theta_sketch_parser<dummy>::parse_header(const void* ptr, size_t size, uint64_t seed, bool dump_on_error) -> compact_theta_sketch_data {
   check_memory_size(ptr, size, 8, dump_on_error);
   checker<true>::check_sketch_type(reinterpret_cast<const uint8_t*>(ptr)[COMPACT_SKETCH_TYPE_BYTE], COMPACT_SKETCH_TYPE);
   uint8_t serial_version = reinterpret_cast<const uint8_t*>(ptr)[COMPACT_SKETCH_SERIAL_VERSION_BYTE];
@@ -60,9 +101,6 @@ auto compact_theta_sketch_parser<dummy>::parse(const void* ptr, size_t size, uin
     data_offset_bytes += num_entries_bytes;
     const uint8_t entry_bits = reinterpret_cast<const uint8_t*>(ptr)[COMPACT_SKETCH_V4_ENTRY_BITS_BYTE];
     check_v4_entry_bits(entry_bits);
-    const uint64_t expected_bits = static_cast<uint64_t>(entry_bits) * num_entries;
-    const size_t expected_size_bytes = data_offset_bytes + whole_bytes_to_hold_bits(expected_bits);
-    check_memory_size(ptr, size, expected_size_bytes, dump_on_error);
     return {false, true, seed_hash, num_entries, theta,
       reinterpret_cast<const uint8_t*>(ptr) + data_offset_bytes, entry_bits};
   }
@@ -86,15 +124,12 @@ auto compact_theta_sketch_parser<dummy>::parse(const void* ptr, size_t size, uin
         theta = reinterpret_cast<const uint64_t*>(ptr)[COMPACT_SKETCH_THETA_U64];
       }
       if (reinterpret_cast<const uint8_t*>(ptr)[COMPACT_SKETCH_PRE_LONGS_BYTE] == 1) {
-        check_memory_size(ptr, size, 16, dump_on_error);
         return {false, true, seed_hash, 1, theta, reinterpret_cast<const uint64_t*>(ptr) + COMPACT_SKETCH_SINGLE_ENTRY_U64, 64};
       }
       const size_t entries_start_u64 = has_theta ? COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 : COMPACT_SKETCH_ENTRIES_EXACT_U64;
       check_memory_size(ptr, size, entries_start_u64 * sizeof(uint64_t), dump_on_error);
       const uint32_t num_entries = reinterpret_cast<const uint32_t*>(ptr)[COMPACT_SKETCH_NUM_ENTRIES_U32];
       const uint64_t* entries = reinterpret_cast<const uint64_t*>(ptr) + entries_start_u64;
-      const size_t expected_size_bytes = (entries_start_u64 + num_entries) * sizeof(uint64_t);
-      check_memory_size(ptr, size, expected_size_bytes, dump_on_error);
       const bool is_ordered = reinterpret_cast<const uint8_t*>(ptr)[COMPACT_SKETCH_FLAGS_BYTE] & (1 << COMPACT_SKETCH_IS_ORDERED_FLAG);
       return {false, is_ordered, seed_hash, num_entries, theta, entries, 64};
   }
@@ -106,8 +141,6 @@ auto compact_theta_sketch_parser<dummy>::parse(const void* ptr, size_t size, uin
       bool is_empty = (num_entries == 0) && (theta == theta_constants::MAX_THETA);
       if (is_empty) return {true, true, seed_hash, 0, theta, nullptr, 64};
       const uint64_t* entries = reinterpret_cast<const uint64_t*>(ptr) + COMPACT_SKETCH_ENTRIES_ESTIMATION_U64;
-      const size_t expected_size_bytes = (COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 + num_entries) * sizeof(uint64_t);
-      check_memory_size(ptr, size, expected_size_bytes, dump_on_error);
       return {false, true, seed_hash, num_entries, theta, entries, 64};
   }
   case 2:  {
@@ -122,8 +155,6 @@ auto compact_theta_sketch_parser<dummy>::parse(const void* ptr, size_t size, uin
           if (num_entries == 0) {
               return {true, true, seed_hash, 0, theta_constants::MAX_THETA, nullptr, 64};
           } else {
-              const size_t expected_size_bytes = (preamble_size + static_cast<size_t>(num_entries)) << 3;
-              check_memory_size(ptr, size, expected_size_bytes, dump_on_error);
               const uint64_t* entries = reinterpret_cast<const uint64_t*>(ptr) + COMPACT_SKETCH_ENTRIES_EXACT_U64;
               return {false, true, seed_hash, num_entries, theta_constants::MAX_THETA, entries, 64};
           }
@@ -134,8 +165,6 @@ auto compact_theta_sketch_parser<dummy>::parse(const void* ptr, size_t size, uin
           bool is_empty = (num_entries == 0) && (theta == theta_constants::MAX_THETA);
           if (is_empty) return {true, true, seed_hash, 0, theta, nullptr, 64};
           const uint64_t* entries = reinterpret_cast<const uint64_t*>(ptr) + COMPACT_SKETCH_ENTRIES_ESTIMATION_U64;
-          const size_t expected_size_bytes = (COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 + num_entries) * sizeof(uint64_t);
-          check_memory_size(ptr, size, expected_size_bytes, dump_on_error);
           return {false, true, seed_hash, num_entries, theta, entries, 64};
       } else {
           throw std::invalid_argument(std::to_string(preamble_size) + " longs of premable, but expected 1, 2, or 3");

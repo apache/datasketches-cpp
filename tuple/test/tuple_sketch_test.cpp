@@ -222,6 +222,36 @@ TEST_CASE("tuple sketch: single item", "[tuple_sketch]") {
   REQUIRE(update_sketch.compact(false).is_ordered());
 }
 
+TEST_CASE("tuple sketch: stream and bytes readers decode the same way", "[tuple_sketch]") {
+  for (const int n: {0, 1, 100, 10000}) {
+    CAPTURE(n);
+    auto update_sketch = update_tuple_sketch<float>::builder().build();
+    for (int i = 0; i < n; ++i) update_sketch.update(i, 1.0f);
+    const auto image = update_sketch.compact().serialize();
+    const auto from_bytes = compact_tuple_sketch<float>::deserialize(image.data(), image.size());
+    // the stream holds the image followed by 3 more bytes: the stream reader must leave exactly those
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(image.data()), image.size());
+    s.write("end", 3);
+    const auto from_stream = compact_tuple_sketch<float>::deserialize(s);
+    char rest[4] = {0};
+    s.read(rest, 4);
+    REQUIRE(s.gcount() == 3);
+    REQUIRE(std::string(rest) == "end");
+    REQUIRE(from_stream.is_empty() == from_bytes.is_empty());
+    REQUIRE(from_stream.is_ordered() == from_bytes.is_ordered());
+    REQUIRE(from_stream.get_seed_hash() == from_bytes.get_seed_hash());
+    REQUIRE(from_stream.get_theta64() == from_bytes.get_theta64());
+    REQUIRE(from_stream.get_num_retained() == from_bytes.get_num_retained());
+    auto it = from_bytes.begin();
+    for (const auto& entry: from_stream) {
+      REQUIRE(entry.first == it->first);
+      REQUIRE(entry.second == it->second);
+      ++it;
+    }
+  }
+}
+
 TEST_CASE("tuple sketch float: exact mode", "[tuple_sketch]") {
   auto update_sketch = update_tuple_sketch<float>::builder().build();
   update_sketch.update(1, 1.0f);

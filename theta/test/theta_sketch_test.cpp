@@ -502,6 +502,69 @@ TEST_CASE("theta sketch: deserialize compact v2 estimation from java", "[theta_s
   }
 }
 
+namespace {
+
+// Reads the image through both readers. The stream holds the image followed by 3 more bytes:
+// the stream reader must leave exactly those, and both readers must give the same sketch.
+void check_stream_reader_matches_bytes_reader(const std::vector<uint8_t>& image) {
+  const auto from_bytes = compact_theta_sketch::deserialize(image.data(), image.size());
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  s.write(reinterpret_cast<const char*>(image.data()), image.size());
+  s.write("end", 3);
+  const auto from_stream = compact_theta_sketch::deserialize(s);
+  char rest[4] = {0};
+  s.read(rest, 4);
+  REQUIRE(s.gcount() == 3);
+  REQUIRE(std::string(rest) == "end");
+  REQUIRE(from_stream.is_empty() == from_bytes.is_empty());
+  REQUIRE(from_stream.is_ordered() == from_bytes.is_ordered());
+  REQUIRE(from_stream.get_seed_hash() == from_bytes.get_seed_hash());
+  REQUIRE(from_stream.get_theta64() == from_bytes.get_theta64());
+  REQUIRE(from_stream.get_num_retained() == from_bytes.get_num_retained());
+  REQUIRE(std::equal(from_stream.begin(), from_stream.end(), from_bytes.begin()));
+}
+
+std::vector<uint8_t> read_image_file(const std::string& name) {
+  std::ifstream is(inputPath + name, std::ios::binary);
+  return std::vector<uint8_t>((std::istreambuf_iterator<char>(is)), std::istreambuf_iterator<char>());
+}
+
+} // namespace
+
+TEST_CASE("theta sketch: stream and bytes readers decode every serial version the same way", "[theta_sketch]") {
+  for (const int n: {0, 1, 100, 10000}) {
+    CAPTURE(n);
+    auto update_sketch = update_theta_sketch::builder().build();
+    for (int i = 0; i < n; ++i) update_sketch.update(i);
+    const auto compact_sketch = update_sketch.compact();
+    check_stream_reader_matches_bytes_reader(compact_sketch.serialize()); // serial version 3
+    check_stream_reader_matches_bytes_reader(compact_sketch.serialize_compressed()); // 4, or 3 if it can't be
+  }
+  for (const char* name: {"theta_compact_empty_from_java_v1.sk", "theta_compact_empty_from_java_v2.sk",
+      "theta_compact_estimation_from_java_v1.sk", "theta_compact_estimation_from_java_v2.sk"}) {
+    CAPTURE(name);
+    check_stream_reader_matches_bytes_reader(read_image_file(name));
+  }
+
+  // legacy empty form: 3 preamble longs, written by Java before 1.0.0 for sketches with p < 1
+  const uint16_t seed_hash = compute_seed_hash(DEFAULT_SEED);
+  std::vector<uint8_t> legacy_empty = {3, 3, 3, 0, 0, 0x0e,
+      static_cast<uint8_t>(seed_hash & 0xff), static_cast<uint8_t>(seed_hash >> 8)};
+  legacy_empty.resize(24, 0);
+  check_stream_reader_matches_bytes_reader(legacy_empty);
+}
+
+TEST_CASE("theta sketch: single-item image without the ordered flag reads as ordered", "[theta_sketch]") {
+  auto update_sketch = update_theta_sketch::builder().build();
+  update_sketch.update(1);
+  auto image = update_sketch.compact().serialize();
+  REQUIRE(image[0] == 1); // single-item form
+  image[5] &= ~(1 << 4); // clear the ordered flag
+  // one entry is ordered: both readers say so, whatever the flag says
+  REQUIRE(compact_theta_sketch::deserialize(image.data(), image.size()).is_ordered());
+  check_stream_reader_matches_bytes_reader(image);
+}
+
 TEST_CASE("theta sketch: serialize deserialize stream and bytes equivalence", "[theta_sketch]") {
   update_theta_sketch update_sketch = update_theta_sketch::builder().build();
   const int n = 8192;
