@@ -318,4 +318,52 @@ TEST_CASE("hll array: lg_k is checked", "[hll_array]") {
   REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
 }
 
+TEST_CASE("hll array: accepts numAtCurMin equal to configK", "[hll_array]") {
+  for (const target_hll_type type : {HLL_4, HLL_6, HLL_8}) {
+    hll_sketch sketch(8, type, true);
+
+    auto image = sketch.serialize_compact();
+
+    uint32_t numAtCurMin = 0;
+    std::memcpy(
+        &numAtCurMin,
+        image.data() + hll_constants::CUR_MIN_COUNT_INT,
+        sizeof(numAtCurMin)
+    );
+
+    REQUIRE(numAtCurMin == 256);
+
+    for (const bool stream : {false, true}) {
+      CAPTURE(type, stream);
+
+      REQUIRE_NOTHROW(deserialize_image(image, stream));
+    }
+  }
+}
+
+TEST_CASE("hll array: rejects numAtCurMin greater than configK", "[hll_array]") {
+  for (const target_hll_type type : {HLL_4, HLL_6, HLL_8}) {
+    hll_sketch sketch(8, type, true);
+
+    auto image = sketch.serialize_compact();
+
+    const uint32_t invalidNumAtCurMin = 257;
+
+    std::memcpy(
+        image.data() + hll_constants::CUR_MIN_COUNT_INT,
+        &invalidNumAtCurMin,
+        sizeof(invalidNumAtCurMin)
+    );
+
+    for (const bool stream : {false, true}) {
+      CAPTURE(type, stream);
+
+      REQUIRE_THROWS_AS(
+          deserialize_image(image, stream),
+          std::invalid_argument
+      );
+    }
+  }
+}
+
 } /* namespace datasketches */
