@@ -38,6 +38,13 @@ target_link_libraries(common_test_lib PUBLIC Catch2::Catch2)
 # Use __LINE__ instead: every test target links this library.
 target_compile_definitions(common_test_lib PUBLIC CATCH_CONFIG_NO_COUNTER)
 
+# GCC 12 reports -Wuse-after-free falsely inside its own std::vector (fixed in GCC 13).
+# Every test target links this library. The library's own flags don't change.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12
+    AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13)
+  target_compile_options(common_test_lib PUBLIC -Wno-use-after-free)
+endif()
+
 set_target_properties(common_test_lib PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
