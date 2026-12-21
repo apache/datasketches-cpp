@@ -305,6 +305,17 @@ TEST_CASE("bloom_filter: empty serialization", "[bloom_filter]") {
   REQUIRE_THROWS_AS(bloom_filter::writable_wrap(bytes.data(), bytes.size()), std::invalid_argument);
 }
 
+TEST_CASE("bloom_filter: a read-only wrap of an empty image is read-only", "[bloom_filter]") {
+  const auto bytes = bloom_filter::builder::create_by_size(1024, 3, 1234).serialize();
+
+  auto read_only = bloom_filter::wrap(bytes.data(), bytes.size());
+  REQUIRE(read_only.is_read_only());
+  REQUIRE_THROWS_AS(read_only.update(static_cast<uint64_t>(1)), std::logic_error);
+  REQUIRE_THROWS_AS(read_only.query_and_update(static_cast<uint64_t>(1)), std::logic_error);
+  REQUIRE_THROWS_AS(read_only.reset(), std::logic_error);
+  REQUIRE(read_only.is_empty());
+}
+
 TEST_CASE("bloom_filter: non-empty serialization", "[bloom_filter]") {
   const uint64_t num_bits = 32768;
   const uint16_t num_hashes = 5;
