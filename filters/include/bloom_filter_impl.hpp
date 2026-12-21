@@ -413,7 +413,9 @@ bloom_filter_alloc<A> bloom_filter_alloc<A>::internal_deserialize_or_wrap(void* 
   if (wrap && is_empty && !read_only) {
     throw std::invalid_argument("Cannot wrap an empty filter for writing");
   } else if (is_empty) {
-    return bloom_filter_alloc<A>(num_bits, num_hashes, seed, allocator);
+    bloom_filter_alloc<A> filter(num_bits, num_hashes, seed, allocator);
+    filter.is_read_only_ = read_only;
+    return filter;
   }
   check_non_empty_header(prelongs, num_hashes, num_bits);
 
