@@ -34,7 +34,7 @@ namespace datasketches {
 
 TEST_CASE("bloom_filter: invalid constructor args", "[bloom_filter]") {
   REQUIRE_THROWS_AS(bloom_filter::builder::create_by_size(0, 4), std::invalid_argument);
-  REQUIRE_THROWS_AS(bloom_filter::builder::create_by_size(1L << 60, 4), std::invalid_argument);
+  REQUIRE_THROWS_AS(bloom_filter::builder::create_by_size(1ULL << 60, 4), std::invalid_argument);
   REQUIRE_THROWS_AS(bloom_filter::builder::create_by_size(65535, 0), std::invalid_argument);
 }
 
