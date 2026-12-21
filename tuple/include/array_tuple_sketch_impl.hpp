@@ -168,7 +168,8 @@ auto compact_array_tuple_sketch<Array, Allocator>::parse_header(const char* ptr,
   checker<true>::check_sketch_type(type, SKETCH_TYPE);
   const bool is_empty = flags_byte & (1 << flags::IS_EMPTY);
   const bool has_entries = flags_byte & (1 << flags::HAS_ENTRIES);
-  if (has_entries) checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
+  // a non-empty sketch carries its seed hash even with no entries (estimation mode)
+  if (!is_empty || has_entries) checker<true>::check_seed_hash(seed_hash, compute_seed_hash(seed));
 
   uint64_t theta;
   ptr += copy_from_mem(ptr, theta);
