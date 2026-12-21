@@ -859,10 +859,10 @@ TEST_CASE("deserialize reference implementation format checks that values fit th
   CAPTURE(stream);
   std::vector<uint8_t> big;
   append_big_endian(big, 1e300); // fits double, not float
-  const size_t max_offset = 12;
+  const size_t ref_max_offset = 12; // in the reference format
   const size_t last_mean_offset = 72;
   auto bytes = reference_image(100, 1);
-  std::copy(big.begin(), big.end(), bytes.begin() + max_offset);
+  std::copy(big.begin(), big.end(), bytes.begin() + ref_max_offset);
   SECTION("max") {}
   SECTION("max and a centroid mean") {
     std::copy(big.begin(), big.end(), bytes.begin() + last_mean_offset);
