@@ -60,7 +60,7 @@ hash_seeds(_allocator) {
   hash_seeds.reserve(num_hashes);
   if (serial_version == SERIAL_VERSION_1) {
     // legacy row seeds: these depend on the C++ standard library
-    std::default_random_engine rng(_seed);
+    std::default_random_engine rng(static_cast<std::default_random_engine::result_type>(_seed));
     std::uniform_int_distribution<uint64_t> extra_hash_seeds(0, std::numeric_limits<uint64_t>::max());
     for (uint64_t i=0; i < num_hashes; ++i) {
       hash_seeds.push_back(extra_hash_seeds(rng) + _seed); // Adds the global seed to all hash functions.
@@ -125,6 +125,7 @@ uint8_t count_min_sketch<W,A>::suggest_num_hashes(double confidence) {
   if (confidence < 0. || confidence > 1.0) {
     throw std::invalid_argument("Confidence must be between 0 and 1.0 (inclusive).");
   }
+  if (confidence == 1.0) return MAX_NUM_HASHES; // no finite number of hashes is enough
   return static_cast<uint8_t>(std::max(1.0, std::min(ceil(log(1.0 / (1.0 - confidence))), static_cast<double>(MAX_NUM_HASHES))));
 }
 
@@ -212,7 +213,7 @@ void count_min_sketch<W,A>::update(const void* item, size_t size, W weight) {
    */
   if (size == 0) { return; } // empty items are ignored
   allocate_table();
-  _total_weight += weight >= 0 ? weight : -weight;
+  _total_weight += absolute_weight(weight, std::is_unsigned<W>());
   foreach_hash_location(item, size, [this, weight](uint64_t h) {
     _sketch_array[h] += weight;
   });

@@ -35,7 +35,7 @@ struct gaussian_kernel {
   // any two vectors of T, so the sketch's points can use its allocator
   template<typename V1, typename V2>
   T operator()(const V1& v1, const V2& v2) const {
-    return exp(-std::inner_product(v1.begin(), v1.end(), v2.begin(), 0.0, std::plus<T>(), [](T a, T b){return (a-b)*(a-b);}));
+    return static_cast<T>(exp(-std::inner_product(v1.begin(), v1.end(), v2.begin(), 0.0, std::plus<T>(), [](T a, T b){return (a-b)*(a-b);})));
   }
 };
 

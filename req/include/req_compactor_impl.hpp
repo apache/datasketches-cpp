@@ -71,7 +71,7 @@ void req_compactor<T, C, A>::copy_items(const O& other) {
   const uint32_t to = hra_ ? capacity_ : num_items_;
   uint32_t i = from;
   try {
-    for (; i < to; ++i) new (items_ + i) T(other.items_[i]);
+    for (; i < to; ++i) new (items_ + i) T(convert_arg<T>(other.items_[i]));
   } catch (...) {
     // the destructor doesn't run if a constructor throws, so release the items here
     for (uint32_t j = from; j < i; ++j) items_[j].~T();

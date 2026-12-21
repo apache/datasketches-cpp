@@ -30,6 +30,8 @@ using std::optional;
 #include <type_traits>
 #include <utility>
 
+#include "common_defs.hpp"
+
 namespace datasketches {
 
 template<typename T>
@@ -52,7 +54,7 @@ public:
   template<typename TT>
   optional(const optional<TT>& other) noexcept(std::is_nothrow_constructible<T, TT>::value): empty_(), initialized_(false) {
     if (other.initialized_) {
-      new (&value_) T(other.value_);
+      new (&value_) T(convert_arg<T>(other.value_));
       initialized_ = true;
     }
   }
