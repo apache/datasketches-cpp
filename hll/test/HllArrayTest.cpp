@@ -298,6 +298,18 @@ TEST_CASE("hll array: HLL_4 aux entries are checked against the registers", "[hl
     set_aux_pair(0, 14);
     REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
   }
+  SECTION("rejects an aux slot outside configured range") {
+    set_aux_pair(16, 18);
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+
+  SECTION("accepts an aux entry at the last configured slot") {
+    set_hll4_slot(image, 0, 0);
+    set_hll4_slot(image, 15, hll_constants::AUX_TOKEN);
+    set_aux_pair(15, 18);
+
+    REQUIRE_NOTHROW(deserialize_image(image, stream));
+  }
   SECTION("rejects an aux table larger than the sketch") {
     if (!compact) {
       image[hll_constants::LG_ARR_BYTE] = 5;
