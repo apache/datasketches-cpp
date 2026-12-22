@@ -815,7 +815,8 @@ void var_opt_sketch<T, A>::update(O&& item, double weight, bool mark) {
   } else {
     // sketch is in estimation mode so we can make the following check,
     // although very conservative to check every time
-    if ((h_ != 0) && (peek_min() < get_tau()))
+    // allow for rounding: the lightest item in H and tau can be equal except for the last bits
+    if ((h_ != 0) && (peek_min() < get_tau() * (1.0 - 1e-10)))
       throw std::logic_error("sketch not in valid estimation mode");
 
     // what tau would be if deletion candidates turn out to be R plus the new item

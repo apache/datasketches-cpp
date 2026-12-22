@@ -364,4 +364,25 @@ TEST_CASE("varopt union: update after deserialize in exact mode", "[var_opt_unio
   }
 }
 
+TEST_CASE("varopt union: large weights and inputs with equal tau", "[var_opt_union]") {
+  // the weights of the marked items are added in a different order than their total was
+  const double scale = GENERATE(1.0, 1e6, 1e12);
+  const uint32_t k = 20;
+  for (int n = k + 1; n < 220; ++n) {
+    var_opt_sketch<int> sk(k);
+    double weight = 0;
+    for (int i = 0; i < n; ++i) {
+      const double w = scale * (0.1 + 0.01 * (i % 13));
+      sk.update(i, w);
+      weight += w;
+    }
+    var_opt_union<int> u(128);
+    for (int i = 0; i < 3; ++i) u.update(sk);
+    auto result = u.get_result();
+    REQUIRE(result.get_n() == 3 * static_cast<uint64_t>(n));
+    auto summary = result.estimate_subset_sum([](int) { return true; });
+    REQUIRE(summary.total_sketch_weight == Approx(3 * weight).epsilon(1e-9));
+  }
+}
+
 }

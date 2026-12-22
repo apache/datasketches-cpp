@@ -549,7 +549,8 @@ void var_opt_union<T, A>::mark_moving_gadget_coercer(var_opt_sketch<T, A>& sk) c
   }
 
   if (result_h + result_r != result_k) throw std::logic_error("H + R counts must equal k");
-  if (std::abs(transferred_weight - outer_tau_numer_) > 1e-10) {
+  // the same weights added in a different order, so allow for rounding relative to their size
+  if (!(std::abs(transferred_weight - outer_tau_numer_) <= 1e-10 * transferred_weight)) {
     throw std::logic_error("unexpected mismatch in transferred weight");
   }
 

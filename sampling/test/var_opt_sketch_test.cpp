@@ -600,4 +600,20 @@ TEST_CASE("varopt sketch: h + r is checked without wrapping", "[var_opt_sketch]"
   REQUIRE_THROWS_AS(var_opt_sketch<int>::deserialize(ss), std::invalid_argument);
 }
 
+TEST_CASE("varopt sketch: lightest item in H equal to tau except for rounding", "[var_opt_sketch]") {
+  const uint32_t k = GENERATE(8u, 64u, 256u);
+  const int n = 20 * k;
+  var_opt_sketch<int> sk(k);
+  double total_weight = 0;
+  for (int i = 0; i < n; ++i) {
+    const double weight = 0.1 + 0.1 * (i % 7);
+    sk.update(i, weight);
+    total_weight += weight;
+  }
+  REQUIRE(sk.get_n() == static_cast<uint64_t>(n));
+  REQUIRE(sk.get_num_samples() == k);
+  auto summary = sk.estimate_subset_sum([](int) { return true; });
+  REQUIRE(summary.total_sketch_weight == Approx(total_weight).margin(EPS));
+}
+
 }
