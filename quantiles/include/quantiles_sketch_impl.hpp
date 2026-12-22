@@ -778,6 +778,8 @@ quantiles_sorted_view<T, C, A> quantiles_sketch<T, C, A>::get_sorted_view() cons
     const_cast<quantiles_sketch*>(this)->is_base_buffer_sorted_ = true;
   }
   quantiles_sorted_view<T, C, A> view(get_num_retained(), comparator_, allocator_);
+  if (is_empty()) return view;
+  if (!is_min_retained()) view.add_min(*min_item_);
 
   uint64_t weight = 1;
   view.add(base_buffer_.begin(), base_buffer_.end(), weight);
@@ -787,8 +789,19 @@ quantiles_sorted_view<T, C, A> quantiles_sketch<T, C, A>::get_sorted_view() cons
     view.add(level.begin(), level.end(), weight);
   }
 
-  view.convert_to_cummulative();
+  view.convert_to_cummulative(*max_item_);
   return view;
+}
+
+// the base buffer must be sorted
+template<typename T, typename C, typename A>
+bool quantiles_sketch<T, C, A>::is_min_retained() const {
+  // min_item_ is the smallest item of the stream, so !(min_item_ < item) means that item == min_item_
+  if (!base_buffer_.empty() && !comparator_(*min_item_, base_buffer_.front())) return true;
+  for (const auto& level: levels_) {
+    if (!level.empty() && !comparator_(*min_item_, level.front())) return true;
+  }
+  return false;
 }
 
 template<typename T, typename C, typename A>

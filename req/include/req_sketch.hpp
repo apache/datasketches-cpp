@@ -327,6 +327,9 @@ public:
    *
    * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
    *
+   * <p>For non-arithmetic types, the returned reference refers to an item of this sketch, so it
+   * must not be used after this sketch is updated, merged, assigned to, moved or destroyed.
+   *
    * @param rank of an item in the hypothetical sorted stream.
    * @param inclusive if true, the given rank is considered inclusive (includes weight of an item)
    *
@@ -454,7 +457,9 @@ public:
   const_iterator end() const;
 
   /**
-   * Gets the sorted view of this sketch
+   * Gets the sorted view of this sketch.
+   * For non-arithmetic types, the view refers to the items of this sketch, so it must not be used
+   * after this sketch is updated, merged, assigned to, moved or destroyed.
    * @return the sorted view of this sketch
    */
   quantiles_sorted_view<T, Comparator, Allocator> get_sorted_view() const;
@@ -474,6 +479,7 @@ private:
 
   void setup_sorted_view() const; // modifies mutable state
   void reset_sorted_view();
+  bool is_min_retained() const;
 
   static const bool LAZY_COMPRESSION = false;
 

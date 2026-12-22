@@ -281,11 +281,8 @@ A req_sketch<T, C, A>::get_allocator() const {
 template<typename T, typename C, typename A>
 double req_sketch<T, C, A>::get_rank(const T& item, bool inclusive) const {
   if (is_empty()) throw std::runtime_error("operation is undefined for an empty sketch");
-  uint64_t weight = 0;
-  for (const auto& compactor: compactors_) {
-    weight += compactor.compute_weight(item, inclusive);
-  }
-  return static_cast<double>(weight) / n_;
+  setup_sorted_view();
+  return sorted_view_->get_rank(item, inclusive);
 }
 
 template<typename T, typename C, typename A>
@@ -317,13 +314,25 @@ quantiles_sorted_view<T, C, A> req_sketch<T, C, A>::get_sorted_view() const {
     const_cast<Compactor&>(compactors_[0]).sort(); // allow this side effect
   }
   quantiles_sorted_view<T, C, A> view(get_num_retained(), comparator_, allocator_);
+  if (is_empty()) return view;
+  if (!is_min_retained()) view.add_min(*min_item_);
 
   for (auto& compactor: compactors_) {
     view.add(compactor.begin(), compactor.end(), 1ULL << compactor.get_lg_weight());
   }
 
-  view.convert_to_cummulative();
+  view.convert_to_cummulative(*max_item_);
   return view;
+}
+
+// all compactors must be sorted
+template<typename T, typename C, typename A>
+bool req_sketch<T, C, A>::is_min_retained() const {
+  for (const auto& compactor: compactors_) {
+    // min_item_ is the smallest item of the stream, so !(min_item_ < item) means that item == min_item_
+    if (compactor.get_num_items() > 0 && !comparator_(*min_item_, *compactor.begin())) return true;
+  }
+  return false;
 }
 
 template<typename T, typename C, typename A>
