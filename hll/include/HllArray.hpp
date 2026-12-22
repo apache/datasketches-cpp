@@ -95,6 +95,11 @@ class HllArray : public HllSketchImpl<A> {
     static void checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType);
     static void checkHll4Aux(const Hll4Array<A>& sketch, uint8_t lgK, uint8_t curMin,
         const AuxHashMap<A>* auxHashMap, uint32_t auxCount);
+    // checks numAtCurMin of an image just read against its registers,
+    // or recomputes it, with curMin and KxQ, if the image asks for that
+    void checkNumAtCurMin(bool rebuild);
+    // the number of registers stored as zero; in HLL_4 these are the ones at curMin
+    uint32_t countZeroRegisters() const;
 
     virtual AuxHashMap<A>* getAuxHashMap() const;
 

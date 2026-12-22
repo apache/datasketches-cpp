@@ -163,6 +163,7 @@ HllArray<A>* HllArray<A>::newHll(const void* bytes, size_t len, const A& allocat
   if (tgtHllType == HLL_4) {
     checkHll4Aux(*static_cast<const Hll4Array<A>*>(sketch), lgK, curMin, auxHashMap, auxCount);
   }
+  sketch->checkNumAtCurMin((data[hll_constants::FLAGS_BYTE] & hll_constants::REBUILD_FLAG_MASK) != 0);
   if (auxHashMap != nullptr) {
     static_cast<Hll4Array<A>*>(sketch)->putAuxHashMap(auxHashMap);
   }
@@ -240,6 +241,7 @@ HllArray<A>* HllArray<A>::newHll(std::istream& is, const A& allocator) {
   if (tgtHllType == HLL_4) {
     checkHll4Aux(*static_cast<const Hll4Array<A>*>(sketch), lgK, curMin, auxHashMap, auxCount);
   }
+  sketch->checkNumAtCurMin((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::REBUILD_FLAG_MASK) != 0);
   if (auxHashMap != nullptr) {
     static_cast<Hll4Array<A>*>(sketch)->putAuxHashMap(aux_ptr.release());
   }
@@ -275,6 +277,52 @@ void HllArray<A>::checkHll4Aux(const Hll4Array<A>& sketch, uint8_t lgK, uint8_t 
   if (numTokens != auxCount) {
     throw std::invalid_argument("Possible corruption: HLL_4 aux entries do not match the registers");
   }
+}
+
+template<typename A>
+void HllArray<A>::checkNumAtCurMin(bool rebuild) {
+  if (rebuild && this->tgtHllType_ == HLL_8) {
+    // datasketches-java sets this flag when KxQ, curMin and numAtCurMin are out of date
+    setRebuildKxqCurminFlag(true);
+    check_rebuild_kxq_cur_min();
+    return;
+  }
+  // In HLL_4 curMin is the smallest register value, so at least one register is at curMin.
+  // In HLL_6 and HLL_8 curMin is normally 0, and numAtCurMin is the number of zero registers.
+  // A union result written by C++ 4.1.0 to 5.2.0 or by Java before 9.1.0 can have curMin above 0.
+  // Then no register is zero, and numAtCurMin is not used and may be out of date.
+  const uint32_t numZeros = countZeroRegisters();
+  const bool valid = this->tgtHllType_ == HLL_4
+      ? numZeros == numAtCurMin_ && numZeros > 0
+      : numZeros == (curMin_ == 0 ? numAtCurMin_ : 0);
+  if (!valid) {
+    throw std::invalid_argument("Possible corruption: numAtCurMin " + std::to_string(numAtCurMin_) + ", curMin "
+        + std::to_string(curMin_) + ", but " + std::to_string(numZeros) + " stored registers are zero");
+  }
+}
+
+template<typename A>
+uint32_t HllArray<A>::countZeroRegisters() const {
+  const uint32_t configK = 1u << this->lgConfigK_;
+  const uint8_t* data = hllByteArr_.data();
+  uint32_t numZeros = 0;
+  if (this->tgtHllType_ == HLL_4) {
+    for (uint32_t i = 0; i < configK / 2; ++i) {
+      numZeros += (data[i] & hll_constants::loNibbleMask) == 0;
+      numZeros += (data[i] & hll_constants::hiNibbleMask) == 0;
+    }
+  } else if (this->tgtHllType_ == HLL_6) {
+    // four 6-bit registers in three bytes
+    for (uint32_t i = 0; i < configK / 4; ++i, data += 3) {
+      numZeros += (data[0] & 0x3f) == 0;
+      numZeros += (data[0] & 0xc0) == 0 && (data[1] & 0x0f) == 0;
+      numZeros += (data[1] & 0xf0) == 0 && (data[2] & 0x03) == 0;
+      numZeros += (data[2] & 0xfc) == 0;
+    }
+  } else {
+    for (uint32_t i = 0; i < configK; ++i) numZeros += data[i] == 0;
+  }
+  return numZeros;
 }
 
 template<typename A>

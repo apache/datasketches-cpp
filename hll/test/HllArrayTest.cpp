@@ -378,4 +378,124 @@ TEST_CASE("hll array: rejects numAtCurMin greater than configK", "[hll_array]") 
   }
 }
 
+static hll_sketch::vector_bytes hll_image(target_hll_type type, int n, bool compact) {
+  hll_sketch sketch(8, type);
+  for (int i = 0; i < n; ++i) sketch.update(i);
+  return compact ? sketch.serialize_compact() : sketch.serialize_updatable();
+}
+
+static uint32_t get_num_at_cur_min(const hll_sketch::vector_bytes& image) {
+  uint32_t num;
+  std::memcpy(&num, image.data() + hll_constants::CUR_MIN_COUNT_INT, sizeof(num));
+  return num;
+}
+
+static void set_num_at_cur_min(hll_sketch::vector_bytes& image, uint32_t num) {
+  std::memcpy(image.data() + hll_constants::CUR_MIN_COUNT_INT, &num, sizeof(num));
+}
+
+TEST_CASE("hll array: numAtCurMin is checked against the registers", "[hll_array]") {
+  const target_hll_type type = GENERATE(HLL_4, HLL_6, HLL_8);
+  const int n = GENERATE(100, 10000); // with and without zero registers
+  const bool compact = GENERATE(false, true);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(type, n, compact, stream);
+  const auto valid = hll_image(type, n, compact);
+  REQUIRE(deserialize_image(valid, stream).serialize_updatable() == hll_image(type, n, false));
+
+  const uint32_t num = get_num_at_cur_min(valid);
+  REQUIRE((num == 0) == (n == 10000 && type != HLL_4));
+  for (const uint32_t bad : {0u, num - 1, num + 1, 256u}) {
+    if (bad == num) continue;
+    CAPTURE(bad);
+    auto image = valid;
+    set_num_at_cur_min(image, bad);
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+}
+
+// sets a register that is zero in the image
+static void set_register(hll_sketch::vector_bytes& image, target_hll_type type, uint32_t slot, uint8_t value) {
+  uint8_t* data = image.data() + hll_constants::HLL_BYTE_ARR_START;
+  if (type == HLL_4) {
+    set_hll4_slot(image, slot, value);
+  } else if (type == HLL_6) {
+    const uint32_t bits = static_cast<uint32_t>(value) << (slot * 6 % 8);
+    data[slot * 6 / 8] |= static_cast<uint8_t>(bits & 0xff);
+    data[slot * 6 / 8 + 1] |= static_cast<uint8_t>(bits >> 8);
+  } else {
+    data[slot] = value;
+  }
+}
+
+TEST_CASE("hll array: every register position is counted", "[hll_array]") {
+  // one register at a time is the only zero one, and each bit of the others is used
+  for (const target_hll_type type : {HLL_4, HLL_6, HLL_8}) {
+    const auto empty = hll_sketch(4, type, true).serialize_updatable();
+    for (uint32_t zero_slot = 0; zero_slot < 16; ++zero_slot) {
+      for (int value = 1; value < (type == HLL_4 ? 16 : 64); value *= 2) {
+        CAPTURE(type, zero_slot, value);
+        auto image = empty;
+        for (uint32_t slot = 0; slot < 16; ++slot) {
+          if (slot != zero_slot) set_register(image, type, slot, static_cast<uint8_t>(value));
+        }
+        set_num_at_cur_min(image, 1);
+        REQUIRE_NOTHROW(hll_sketch::deserialize(image.data(), image.size()));
+        set_num_at_cur_min(image, 2);
+        REQUIRE_THROWS_AS(hll_sketch::deserialize(image.data(), image.size()), std::invalid_argument);
+      }
+    }
+  }
+}
+
+TEST_CASE("hll array: HLL_4 must have a register at curMin", "[hll_array]") {
+  const bool stream = GENERATE(false, true);
+  auto image = hll_image(HLL_4, 100, true);
+  uint32_t aux_count;
+  std::memcpy(&aux_count, image.data() + hll_constants::AUX_COUNT_INT, sizeof(aux_count));
+  REQUIRE(aux_count == 0);
+  for (uint32_t slot = 0; slot < 256; ++slot) set_hll4_slot(image, slot, 1);
+  set_num_at_cur_min(image, 0);
+  REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+}
+
+TEST_CASE("hll array: HLL_6 and HLL_8 images with curMin above 0", "[hll_array]") {
+  const target_hll_type type = GENERATE(HLL_6, HLL_8);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(type, stream);
+  SECTION("accepted without zero registers, as written by earlier versions") {
+    auto image = hll_image(type, 10000, true);
+    const auto expected = deserialize_image(image, stream);
+    image[hll_constants::HLL_CUR_MIN_BYTE] = 1;
+    set_num_at_cur_min(image, 7); // out of date
+    const auto sketch = deserialize_image(image, stream);
+    REQUIRE(sketch.get_estimate() == expected.get_estimate());
+    REQUIRE(sketch.get_composite_estimate() == expected.get_composite_estimate());
+    REQUIRE(sketch.get_lower_bound(1) == expected.get_lower_bound(1));
+  }
+  SECTION("rejected with zero registers") {
+    auto image = hll_image(type, 100, true);
+    image[hll_constants::HLL_CUR_MIN_BYTE] = 1;
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+}
+
+TEST_CASE("hll array: an HLL_8 image with the rebuild flag is recomputed", "[hll_array]") {
+  const target_hll_type type = GENERATE(HLL_4, HLL_6, HLL_8);
+  const int n = GENERATE(100, 10000);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(type, n, stream);
+  const auto valid = hll_image(type, n, false);
+  auto image = valid;
+  image[hll_constants::FLAGS_BYTE] |= hll_constants::REBUILD_FLAG_MASK;
+  set_num_at_cur_min(image, 5);
+  const double kxq0 = 256; // as in an empty sketch
+  std::memcpy(image.data() + hll_constants::KXQ0_DOUBLE, &kxq0, sizeof(kxq0));
+  if (type == HLL_8) {
+    REQUIRE(deserialize_image(image, stream).serialize_updatable() == valid);
+  } else { // never written with this flag by a union
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+}
+
 } /* namespace datasketches */
