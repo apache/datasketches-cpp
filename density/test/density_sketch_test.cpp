@@ -616,6 +616,106 @@ TEST_CASE("density sketch: level sizes and dimension are checked on deserialize"
   }
 }
 
+// an image of a sketch with k = 10, dim = 1 and num_points points at 0, all at the given height
+static std::vector<uint8_t> make_image(unsigned height, uint32_t num_points, uint64_t n) {
+  density_sketch<double> sketch(10, 1);
+  sketch.update(std::vector<double>{0});
+  const auto one = sketch.serialize();
+  const size_t header_size = 24; // 6 preamble ints
+  std::vector<uint8_t> bytes(header_size + (height + 1) * sizeof(uint32_t) + num_points * sizeof(double), 0);
+  std::copy(one.begin(), one.begin() + header_size, bytes.begin());
+  std::memcpy(bytes.data() + 12, &num_points, sizeof(num_points));
+  std::memcpy(bytes.data() + 16, &n, sizeof(n));
+  std::memcpy(bytes.data() + header_size + height * sizeof(uint32_t), &num_points, sizeof(num_points));
+  return bytes;
+}
+
+static density_sketch<double> read_bytes(const std::vector<uint8_t>& bytes) {
+  return density_sketch<double>::deserialize(bytes.data(), bytes.size());
+}
+
+static density_sketch<double> read_stream(const std::vector<uint8_t>& bytes) {
+  std::stringstream ss;
+  ss.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+  return density_sketch<double>::deserialize(ss);
+}
+
+TEST_CASE("density sketch: estimate at every level", "[density_sketch]") {
+  // the weight used to be a 32-bit integer, so it was wrong from height 31 up
+  for (unsigned height = 0; height < density_constants::MAX_LEVELS; ++height) {
+    CAPTURE(height);
+    const uint64_t weight = 1ULL << height;
+    const auto bytes = make_image(height, 1, weight);
+    for (const auto& sketch: {read_bytes(bytes), read_stream(bytes)}) {
+      REQUIRE(sketch.get_estimate({0}) == 1);
+      REQUIRE((*sketch.begin()).second == weight);
+    }
+  }
+}
+
+TEST_CASE("density sketch: estimate after merging to a large n", "[density_sketch]") {
+  density_sketch<double> sketch(10, 1);
+  for (int i = 0; i < 1000; ++i) sketch.update(std::vector<double>{static_cast<double>(i % 3)});
+  for (int i = 0; i < 40; ++i) {
+    const density_sketch<double> copy(sketch);
+    sketch.merge(copy);
+  }
+  REQUIRE(sketch.get_n() == 1000ULL << 40);
+  unsigned long long max_weight = 0;
+  for (auto pair: sketch) max_weight = std::max<unsigned long long>(max_weight, pair.second);
+  REQUIRE(max_weight >= 1ULL << 32);
+  double expected = 0;
+  for (auto pair: sketch) expected += static_cast<double>(pair.second) * gaussian_kernel<double>()(pair.first, std::vector<double>{1});
+  expected /= static_cast<double>(sketch.get_n());
+  REQUIRE(sketch.get_estimate({1}) == Approx(expected).epsilon(1e-9));
+}
+
+TEST_CASE("density sketch: n and the number of levels are checked on deserialize", "[density_sketch]") {
+  auto check = [](const std::vector<uint8_t>& bytes) {
+    REQUIRE_THROWS_AS(read_bytes(bytes), std::invalid_argument);
+    REQUIRE_THROWS_AS(read_stream(bytes), std::invalid_argument);
+  };
+  check(make_image(0, 1, 0));
+  check(make_image(0, 5, 4));
+  REQUIRE(read_bytes(make_image(0, 5, 5)).get_n() == 5);
+  REQUIRE(read_stream(make_image(0, 5, 5)).get_n() == 5);
+  check(make_image(0, 1, density_constants::MAX_N + 1));
+  REQUIRE(read_bytes(make_image(0, 1, density_constants::MAX_N)).get_n() == density_constants::MAX_N);
+  REQUIRE(read_stream(make_image(0, 1, density_constants::MAX_N)).get_n() == density_constants::MAX_N);
+  check(make_image(density_constants::MAX_LEVELS, 1, density_constants::MAX_N));
+}
+
+TEST_CASE("density sketch: update and merge that would exceed the maximum n", "[density_sketch]") {
+  // 10 points at height 0 with k = 10: a compaction would show as a change
+  auto sketch = read_bytes(make_image(0, 10, density_constants::MAX_N));
+  const auto before = sketch.serialize();
+  REQUIRE_THROWS_AS(sketch.update(std::vector<double>{0}), std::overflow_error);
+  REQUIRE(sketch.serialize() == before);
+  density_sketch<double> one(10, 1);
+  one.update(std::vector<double>{0});
+  REQUIRE_THROWS_AS(sketch.merge(one), std::overflow_error);
+  REQUIRE(sketch.serialize() == before);
+
+  auto almost = read_bytes(make_image(0, 1, density_constants::MAX_N - 1));
+  almost.merge(one);
+  REQUIRE(almost.get_n() == density_constants::MAX_N);
+}
+
+TEST_CASE("density sketch: the highest level is not compacted", "[density_sketch]") {
+  const unsigned top = density_constants::MAX_LEVELS - 1;
+  auto sketch = read_bytes(make_image(top, 1000, 1ULL << 62));
+  for (int i = 0; i < 1000; ++i) sketch.update(std::vector<double>{0});
+  REQUIRE(sketch.get_n() == (1ULL << 62) + 1000);
+  uint32_t num_top = 0;
+  for (auto pair: sketch) {
+    REQUIRE(pair.second <= 1ULL << top);
+    if (pair.second == 1ULL << top) ++num_top;
+  }
+  REQUIRE(num_top == 1000);
+  const auto bytes = sketch.serialize();
+  REQUIRE(density_sketch<double>::deserialize(bytes.data(), bytes.size()).get_num_retained() == sketch.get_num_retained());
+}
+
 TEST_CASE("density sketch: dimension must be at least 1", "[density_sketch]") {
   REQUIRE_THROWS_AS(density_sketch<float>(10, 0), std::invalid_argument);
 }
