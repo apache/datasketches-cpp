@@ -18,6 +18,7 @@
  */
 
 #include <catch2/catch.hpp>
+#include <algorithm>
 #include <sstream>
 #include <stdexcept>
 
@@ -362,6 +363,63 @@ TEST_CASE("hll union: downsampling matches direct reference for all source types
     for (size_t i = register_start; i < actual.size(); ++i) {
       INFO("Source type: " << type << ", Register index: " << (i - register_start));
       REQUIRE(actual[i] == expected[i]);
+    }
+  }
+}
+
+TEST_CASE("hll union: large register values from all source types", "[hll_union]") {
+  // Random data rarely gives register values of 16 or more, which use the top bits of a 6-bit register
+  // and the exception table of HLL_4. These keys were found by search. There are two for each position
+  // in a group of four 6-bit registers: one value from 16 to 31, and one of 32 or more.
+  struct key_value { uint64_t key; uint8_t value; };
+  const key_value large[] = {
+    {503824, 22},   // position 0
+    {11173371160ULL, 34},
+    {2437500, 21},  // position 1
+    {8976502966ULL, 33},
+    {2048382, 22},  // position 2
+    {11684556310ULL, 32},
+    {3990748, 21},  // position 3
+    {5366044298ULL, 36}
+  };
+  const uint8_t source_lg_k = 10;
+  const uint8_t small_lg_k = 8; // for downsampling
+  const uint64_t n = 1000;
+
+  for (const target_hll_type type : {HLL_4, HLL_6, HLL_8}) {
+    for (const uint8_t union_lg_k : {source_lg_k, small_lg_k}) {
+      CAPTURE(type, static_cast<int>(union_lg_k));
+      hll_sketch source(source_lg_k, type);
+      hll_sketch control(union_lg_k, HLL_8);
+      for (uint64_t i = 0; i < n; ++i) {
+        source.update(i);
+        control.update(i);
+      }
+      for (const auto& kv: large) {
+        source.update(kv.key);
+        control.update(kv.key);
+      }
+
+      // an empty union may copy its first sketch, so give it other data first to make it merge
+      hll_sketch first(source_lg_k, HLL_8);
+      for (uint64_t i = n; i < 2 * n; ++i) {
+        first.update(i);
+        control.update(i);
+      }
+      hll_union u(union_lg_k);
+      u.update(first);
+      u.update(source);
+      const auto actual = u.get_result(HLL_8).serialize_updatable();
+      const auto expected = control.serialize_updatable();
+      REQUIRE(actual.size() == expected.size());
+      const auto start = expected.begin() + hll_constants::HLL_BYTE_ARR_START;
+      for (const auto& kv: large) { // the keys still have the values above
+        REQUIRE(std::count(start, expected.end(), kv.value) >= 1);
+      }
+      for (size_t i = hll_constants::HLL_BYTE_ARR_START; i < actual.size(); ++i) {
+        INFO("Register index: " << (i - hll_constants::HLL_BYTE_ARR_START));
+        REQUIRE(static_cast<int>(actual[i]) == static_cast<int>(expected[i]));
+      }
     }
   }
 }
