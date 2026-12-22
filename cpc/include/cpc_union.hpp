@@ -96,6 +96,13 @@ public:
    */
   cpc_sketch_alloc<A> get_result() const;
 
+  /**
+   * Returns the current lg_k of this union.
+   * This can be less than the configured value after updating with a sketch that has a smaller lg_k.
+   * @return current base 2 logarithm of the number of bins
+   */
+  uint8_t get_lg_k() const;
+
 private:
   using AllocU8 = typename std::allocator_traits<A>::template rebind_alloc<uint8_t>;
   using AllocU64 = typename std::allocator_traits<A>::template rebind_alloc<uint64_t>;

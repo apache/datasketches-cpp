@@ -119,6 +119,16 @@ uint32_t frequent_items_sketch<T, W, H, E, A>::get_num_active_items() const {
 }
 
 template<typename T, typename W, typename H, typename E, typename A>
+uint32_t frequent_items_sketch<T, W, H, E, A>::get_current_map_capacity() const {
+  return map.get_capacity();
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
+uint32_t frequent_items_sketch<T, W, H, E, A>::get_maximum_map_capacity() const {
+  return static_cast<uint32_t>((1ULL << map.get_lg_max_size()) * reverse_purge_hash_map<T, W, H, E, A>::LOAD_FACTOR);
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
 W frequent_items_sketch<T, W, H, E, A>::get_total_weight() const {
   return total_weight;
 }

@@ -571,6 +571,97 @@ TEST_CASE("bloom_filter: an update through a writable wrap keeps the image valid
   REQUIRE(reader.get_bits_used() == writable.get_bits_used());
 }
 
+TEST_CASE("bloom_filter: fill percentage", "[bloom_filter]") {
+  auto bf = bloom_filter::builder::create_by_size(1024, 3, 123);
+  REQUIRE(bf.get_fill_percentage() == 0);
+  for (uint64_t i = 0; i < 100; ++i) bf.update(i);
+  REQUIRE(bf.get_fill_percentage() == static_cast<double>(bf.get_bits_used()) / 1024);
+  REQUIRE(bf.get_fill_percentage() > 0);
+  REQUIRE(bf.get_fill_percentage() < 1);
+  bf.reset();
+  bf.invert();
+  REQUIRE(bf.get_fill_percentage() == 1);
+}
+
+TEST_CASE("bloom_filter: difference", "[bloom_filter]") {
+  const uint64_t num_bits = 8192;
+  const uint16_t num_hashes = 5;
+  const uint64_t seed = 123;
+  auto bf = bloom_filter::builder::create_by_size(num_bits, num_hashes, seed);
+  auto other = bloom_filter::builder::create_by_size(num_bits, num_hashes, seed);
+  const auto unused = bloom_filter::builder::create_by_size(num_bits, num_hashes, seed);
+
+  bf.difference(unused); // neither has allocated bits
+  REQUIRE(bf.is_empty());
+
+  for (uint64_t i = 0; i < 200; ++i) bf.update(i);
+  for (uint64_t i = 150; i < 300; ++i) other.update(i);
+  const auto bf_bytes = bf.serialize();
+  const auto other_bytes = other.serialize();
+
+  SECTION("both used") {
+    auto both = bloom_filter::deserialize(bf_bytes.data(), bf_bytes.size());
+    both.intersect(other);
+    const uint64_t expected_bits_used = bf.get_bits_used() - both.get_bits_used();
+    bf.difference(other);
+    REQUIRE(bf.get_bits_used() == expected_bits_used);
+    REQUIRE(other.serialize() == other_bytes);
+    for (uint64_t i = 150; i < 300; ++i) REQUIRE_FALSE(bf.query(i)); // seen by other: never found
+    uint64_t num_found = 0;
+    for (uint64_t i = 0; i < 150; ++i) if (bf.query(i)) ++num_found;
+    // about 9% of the bits are used in other, so about 0.91^5 = 63% of the items are kept
+    REQUIRE(num_found > 60);
+    REQUIRE(num_found < 150);
+  }
+
+  SECTION("other not used") {
+    bf.difference(unused);
+    REQUIRE(bf.serialize() == bf_bytes);
+  }
+
+  SECTION("this not used") {
+    auto target = bloom_filter::builder::create_by_size(num_bits, num_hashes, seed);
+    target.difference(other);
+    REQUIRE(target.is_empty());
+    REQUIRE(target.get_bits_used() == 0);
+  }
+
+  SECTION("itself") {
+    bf.difference(bf);
+    REQUIRE(bf.get_bits_used() == 0);
+    REQUIRE(bf.is_empty());
+  }
+
+  SECTION("wrapped") {
+    std::vector<uint8_t> bytes(bf_bytes.begin(), bf_bytes.end());
+    auto writable = bloom_filter::writable_wrap(bytes.data(), bytes.size());
+    writable.difference(other);
+    bf.difference(other);
+    REQUIRE(writable.get_bits_used() == bf.get_bits_used());
+    auto from_memory = bloom_filter::deserialize(bytes.data(), bytes.size());
+    REQUIRE(from_memory.get_bits_used() == bf.get_bits_used());
+    for (uint64_t i = 0; i < 300; ++i) REQUIRE(from_memory.query(i) == bf.query(i));
+  }
+
+  SECTION("read only") {
+    const auto original = bf_bytes;
+    auto read_only = bloom_filter::wrap(bf_bytes.data(), bf_bytes.size());
+    REQUIRE_THROWS_AS(bloom_filter(read_only).difference(other), std::logic_error);
+    REQUIRE_THROWS_AS(bloom_filter(read_only).difference(unused), std::logic_error);
+    // it can still be the other operand
+    other.difference(read_only);
+    for (uint64_t i = 0; i < 200; ++i) REQUIRE_FALSE(other.query(i));
+    REQUIRE(bf_bytes == original);
+  }
+
+  SECTION("incompatible") {
+    REQUIRE_THROWS_AS(bf.difference(bloom_filter::builder::create_by_size(num_bits, num_hashes, seed + 1)), std::invalid_argument);
+    REQUIRE_THROWS_AS(bf.difference(bloom_filter::builder::create_by_size(num_bits, num_hashes + 1, seed)), std::invalid_argument);
+    REQUIRE_THROWS_AS(bf.difference(bloom_filter::builder::create_by_size(num_bits + 64, num_hashes, seed)), std::invalid_argument);
+    REQUIRE(bf.serialize() == bf_bytes);
+  }
+}
+
 TEST_CASE("bloom_filter: set operations reject a read-only filter", "[bloom_filter]") {
   auto bf = bloom_filter::builder::create_by_size(1024, 3, 1234);
   auto other = bloom_filter::builder::create_by_size(1024, 3, 1234);

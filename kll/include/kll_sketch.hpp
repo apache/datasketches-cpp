@@ -296,6 +296,12 @@ class kll_sketch {
     void reserve();
 
     /**
+     * Resets this sketch to its initial empty state.
+     * The parameters are kept, and the storage is released.
+     */
+    void reset();
+
+    /**
      * Returns true if this sketch is empty.
      * @return empty flag
      */
@@ -368,6 +374,48 @@ class kll_sketch {
      * @return approximate quantile associated with the given rank
      */
     quantile_return_type get_quantile(double rank, bool inclusive = true) const;
+
+    /**
+     * Returns the lower bound of the given normalized rank, with a confidence of 99%.
+     * This is the rank minus the "single-sided" normalized rank error, but not less than 0.
+     *
+     * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
+     *
+     * @param rank the given normalized rank, a value between 0 and 1.0.
+     * @return lower bound of the given rank
+     */
+    double get_rank_lower_bound(double rank) const;
+
+    /**
+     * Returns the upper bound of the given normalized rank, with a confidence of 99%.
+     * This is the rank plus the "single-sided" normalized rank error, but not greater than 1.
+     *
+     * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
+     *
+     * @param rank the given normalized rank, a value between 0 and 1.0.
+     * @return upper bound of the given rank
+     */
+    double get_rank_upper_bound(double rank) const;
+
+    /**
+     * Returns the lower bound of the quantile of the given normalized rank, with a confidence of 99%.
+     * This is the approximate quantile of get_rank_lower_bound(rank).
+     * The same conditions apply as for get_quantile().
+     *
+     * @param rank the given normalized rank, a value between 0 and 1.0.
+     * @return lower bound of the quantile of the given rank
+     */
+    quantile_return_type get_quantile_lower_bound(double rank) const;
+
+    /**
+     * Returns the upper bound of the quantile of the given normalized rank, with a confidence of 99%.
+     * This is the approximate quantile of get_rank_upper_bound(rank).
+     * The same conditions apply as for get_quantile().
+     *
+     * @param rank the given normalized rank, a value between 0 and 1.0.
+     * @return upper bound of the quantile of the given rank
+     */
+    quantile_return_type get_quantile_upper_bound(double rank) const;
 
     /**
      * Returns an approximation to the normalized rank of the given item from 0 to 1, inclusive.
@@ -548,6 +596,18 @@ class kll_sketch {
      * Constants were derived as the best fit to 99 percentile empirically measured max error in thousands of trials
      */
     static double get_normalized_rank_error(uint16_t k, bool pmf);
+
+    /**
+     * Gets the approximate k to use for a wanted normalized rank error.
+     * This is the inverse of get_normalized_rank_error(k, pmf).
+     * @param epsilon the normalized rank error, greater than 0 and at most 1.
+     * If the error is smaller than that of the largest k, the result is the largest k.
+     * @param pmf if true, epsilon is the "double-sided" normalized rank error for the get_PMF() function.
+     * Otherwise, it is the "single-sided" normalized rank error for all the other queries.
+     * @return k to construct a sketch with
+     * @throw std::invalid_argument if epsilon is NaN or out of range
+     */
+    static uint16_t get_k_from_epsilon(double epsilon, bool pmf);
 
     /**
      * Prints a summary of the sketch.

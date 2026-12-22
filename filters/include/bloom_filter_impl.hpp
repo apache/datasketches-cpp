@@ -528,6 +528,11 @@ uint64_t bloom_filter_alloc<A>::get_bits_used() {
 }
 
 template<typename A>
+double bloom_filter_alloc<A>::get_fill_percentage() {
+  return static_cast<double>(get_bits_used()) / get_capacity();
+}
+
+template<typename A>
 uint64_t bloom_filter_alloc<A>::get_capacity() const {
   return capacity_bits_;
 }
@@ -929,6 +934,20 @@ void bloom_filter_alloc<A>::intersect(const bloom_filter_alloc& other) {
     return;
   }
   uint64_t bits_set = bit_array_ops::intersect(bit_array_, other.bit_array_, capacity_bits_ >> 3);
+  update_num_bits_set(bits_set);
+}
+
+template<typename A>
+void bloom_filter_alloc<A>::difference(const bloom_filter_alloc& other) {
+  if (is_read_only_) {
+    throw std::logic_error("Cannot subtract from a read-only filter");
+  }
+  if (!is_compatible(other)) {
+    throw std::invalid_argument("Incompatible bloom filters");
+  }
+  // nothing to do if every bit of this or of other is 0
+  if (bit_array_ == nullptr || other.bit_array_ == nullptr) return;
+  uint64_t bits_set = bit_array_ops::difference(bit_array_, other.bit_array_, capacity_bits_ >> 3);
   update_num_bits_set(bits_set);
 }
 

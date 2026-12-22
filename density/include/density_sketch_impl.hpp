@@ -56,6 +56,15 @@ levels_(std::move(levels))
 }
 
 template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::reset() {
+  const A allocator(levels_.get_allocator());
+  Levels levels(1, Level(allocator), allocator);
+  levels_.swap(levels);
+  num_retained_ = 0;
+  n_ = 0;
+}
+
+template<typename T, typename K, typename A>
 uint16_t density_sketch<T, K, A>::get_k() const {
   return k_;
 }

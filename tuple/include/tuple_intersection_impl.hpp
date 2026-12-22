@@ -40,4 +40,9 @@ bool tuple_intersection<S, P, A>::has_result() const {
   return state_.has_result();
 }
 
+template<typename S, typename P, typename A>
+void tuple_intersection<S, P, A>::reset() {
+  state_.reset();
+}
+
 } /* namespace datasketches */

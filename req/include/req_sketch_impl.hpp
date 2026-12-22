@@ -141,6 +141,11 @@ sorted_view_(nullptr)
 }
 
 template<typename T, typename C, typename A>
+void req_sketch<T, C, A>::reset() {
+  *this = req_sketch(k_, hra_, comparator_, allocator_);
+}
+
+template<typename T, typename C, typename A>
 uint16_t req_sketch<T, C, A>::get_k() const {
   return k_;
 }
@@ -343,6 +348,19 @@ double req_sketch<T, C, A>::get_rank_lower_bound(double rank, uint8_t num_std_de
 template<typename T, typename C, typename A>
 double req_sketch<T, C, A>::get_rank_upper_bound(double rank, uint8_t num_std_dev) const {
   return get_rank_ub(get_k(), get_num_levels(), rank, num_std_dev, get_n(), hra_);
+}
+
+template<typename T, typename C, typename A>
+auto req_sketch<T, C, A>::get_quantile_lower_bound(double rank, uint8_t num_std_dev) const -> quantile_return_type {
+  check_normalized_rank(rank);
+  // the approximate bounds of ranks close to 0 or 1 can be outside [0, 1]
+  return get_quantile(std::max(0.0, get_rank_lower_bound(rank, num_std_dev)));
+}
+
+template<typename T, typename C, typename A>
+auto req_sketch<T, C, A>::get_quantile_upper_bound(double rank, uint8_t num_std_dev) const -> quantile_return_type {
+  check_normalized_rank(rank);
+  return get_quantile(std::min(1.0, get_rank_upper_bound(rank, num_std_dev)));
 }
 
 template<typename T, typename C, typename A>

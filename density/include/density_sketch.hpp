@@ -94,6 +94,12 @@ public:
   uint32_t get_dim() const;
 
   /**
+   * Resets this sketch to its initial empty state.
+   * The parameters and the kernel are kept, and the storage is released.
+   */
+  void reset();
+
+  /**
    * Returns true if this sketch is empty.
    * @return empty flag
    */

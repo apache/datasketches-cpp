@@ -167,6 +167,18 @@ public:
   uint32_t get_num_active_items() const;
 
   /**
+   * Returns the number of items the sketch can hold before the map grows or, at its maximum size, is purged.
+   * @return the current capacity of the map
+   */
+  uint32_t get_current_map_capacity() const;
+
+  /**
+   * Returns the largest number of items the sketch is configured to hold.
+   * @return the maximum capacity of the map
+   */
+  uint32_t get_maximum_map_capacity() const;
+
+  /**
    * Returns the sum of the weights (frequencies) in the stream seen so far by the sketch
    *
    * @return the total weight of all items in the stream seen so far by the sketch

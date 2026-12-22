@@ -100,6 +100,11 @@ public:
    */
   bool has_result() const;
 
+  /**
+   * Resets the intersection to its initial state, the infinite "universe".
+   */
+  void reset();
+
 protected:
   State state_;
 };

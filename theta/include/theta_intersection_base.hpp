@@ -44,6 +44,8 @@ public:
 
   bool has_result() const;
 
+  void reset();
+
   const Policy& get_policy() const;
 
 private:

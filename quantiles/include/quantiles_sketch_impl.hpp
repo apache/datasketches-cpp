@@ -121,6 +121,11 @@ quantiles_sketch<T, C, A>& quantiles_sketch<T, C, A>::operator=(quantiles_sketch
 }
 
 template<typename T, typename C, typename A>
+void quantiles_sketch<T, C, A>::reset() {
+  *this = quantiles_sketch(k_, comparator_, allocator_);
+}
+
+template<typename T, typename C, typename A>
 quantiles_sketch<T, C, A>::quantiles_sketch(uint16_t k, uint64_t n, uint64_t bit_pattern,
       Level&& base_buffer, VectorLevels&& levels,
       optional<T>&& min_item, optional<T>&& max_item,
@@ -763,6 +768,28 @@ size_t quantiles_sketch<T, C, A>::get_serialized_size_bytes(const SerDe& serde) 
 }
 
 template<typename T, typename C, typename A>
+double quantiles_sketch<T, C, A>::get_rank_lower_bound(double rank) const {
+  check_normalized_rank(rank);
+  return std::max(0.0, rank - get_normalized_rank_error(false));
+}
+
+template<typename T, typename C, typename A>
+double quantiles_sketch<T, C, A>::get_rank_upper_bound(double rank) const {
+  check_normalized_rank(rank);
+  return std::min(1.0, rank + get_normalized_rank_error(false));
+}
+
+template<typename T, typename C, typename A>
+auto quantiles_sketch<T, C, A>::get_quantile_lower_bound(double rank) const -> quantile_return_type {
+  return get_quantile(get_rank_lower_bound(rank));
+}
+
+template<typename T, typename C, typename A>
+auto quantiles_sketch<T, C, A>::get_quantile_upper_bound(double rank) const -> quantile_return_type {
+  return get_quantile(get_rank_upper_bound(rank));
+}
+
+template<typename T, typename C, typename A>
 double quantiles_sketch<T, C, A>::get_normalized_rank_error(bool is_pmf) const {
   return get_normalized_rank_error(k_, is_pmf);
 }
@@ -772,6 +799,24 @@ double quantiles_sketch<T, C, A>::get_normalized_rank_error(uint16_t k, bool is_
   return is_pmf
       ? 1.854 / std::pow(k, 0.9657)
       : 1.576 / std::pow(k, 0.9726);
+}
+
+template<typename T, typename C, typename A>
+uint16_t quantiles_sketch<T, C, A>::get_k_from_epsilon(double epsilon, bool is_pmf) {
+  if (!(epsilon > 0 && epsilon <= 1)) { // this also rejects NaN
+    throw std::invalid_argument("epsilon must be > 0 and <= 1: " + std::to_string(epsilon));
+  }
+  // the inverse of get_normalized_rank_error()
+  const double exact_k = is_pmf
+      ? std::pow(1.854 / epsilon, 1 / 0.9657)
+      : std::pow(1.576 / epsilon, 1 / 0.9726);
+  if (exact_k >= quantiles_constants::MAX_K) return quantiles_constants::MAX_K;
+  // the nearest integer if within 1 ppm of it, otherwise the next one
+  const double nearest = std::round(exact_k);
+  const uint16_t k = static_cast<uint16_t>(std::abs(nearest - exact_k) < 1e-6 ? nearest : std::ceil(exact_k));
+  uint16_t power_of_2 = quantiles_constants::MIN_K;
+  while (power_of_2 < k) power_of_2 *= 2;
+  return power_of_2;
 }
 
 template<typename T, typename C, typename A>
