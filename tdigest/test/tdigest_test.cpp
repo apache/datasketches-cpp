@@ -879,6 +879,27 @@ TEST_CASE("float: merge keeps a total weight above 32 bits", "[tdigest]") {
   REQUIRE(td.get_total_weight() == other.get_total_weight() + 1);
 }
 
+TEST_CASE("rank of a value shared by several centroids is the middle of their total weight", "[tdigest]") {
+  // the four values stay in separate centroids, then the image gets the weights
+  const auto rank_of_5 = [](uint64_t w1, uint64_t w2) {
+    tdigest_double td(100);
+    for (const double value: {0.0, 5.0, 5.0, 10.0}) td.update(value);
+    auto bytes = td.serialize();
+    write_bytes(bytes, first_centroid_weight_offset + 16, w1);
+    write_bytes(bytes, first_centroid_weight_offset + 32, w2);
+    const auto image = tdigest_double::deserialize(bytes.data(), bytes.size());
+    REQUIRE(image.get_total_weight() == w1 + w2 + 2);
+    const double rank = image.get_rank(5);
+    // ranks do not decrease around the shared value
+    REQUIRE(image.get_rank(std::nextafter(5.0, 0.0)) <= rank);
+    REQUIRE(image.get_rank(std::nextafter(5.0, 10.0)) >= rank);
+    return rank;
+  };
+  REQUIRE(rank_of_5(1000, 1) == Approx(0.5).margin(1e-9));
+  REQUIRE(rank_of_5(1, 1000) == Approx(0.5).margin(1e-9));
+  REQUIRE(rank_of_5(7, 7) == Approx(0.5).margin(1e-9));
+}
+
 TEST_CASE("float: quantile between centroids whose weights add up to more than 32 bits", "[tdigest]") {
   tdigest_float td(100);
   for (int i = 1; i <= 4; ++i) td.update(static_cast<float>(i));

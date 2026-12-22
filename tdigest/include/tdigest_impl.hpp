@@ -271,7 +271,10 @@ double tdigest<T, A>::get_rank(T value) const {
         : weight_delta * ratio_of_differences(value, lower_mean, upper_mean, lower_mean);
     return (weight_below + delta) / centroids_weight_;
   }
-  return (weight_below + weight_delta / 2.0) / centroids_weight_;
+  // all centroids from lower to upper have the mean equal to the value: take the middle of their total weight
+  const double lower_half = lower->get_weight() / 2.0;
+  const double equal_weight = weight_delta + lower_half + upper->get_weight() / 2.0;
+  return (weight_below - lower_half + equal_weight / 2.0) / centroids_weight_;
 }
 
 template<typename T, typename A>
