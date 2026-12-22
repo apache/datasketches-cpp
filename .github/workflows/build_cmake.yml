@@ -1,6 +1,6 @@
 name: C/C++ CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 # a new push to a pull request cancels that pull request's runs still in progress;
 # runs on master (pushes, schedules, manual runs) are never cancelled
