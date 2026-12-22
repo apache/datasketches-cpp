@@ -1286,8 +1286,8 @@ quantiles_sketch<T, C, A>::const_iterator::const_iterator(const Level& base_buff
                                                              uint16_t k,
                                                              uint64_t n,
                                                              bool is_end):
-base_buffer_(base_buffer),
-levels_(levels),
+base_buffer_(&base_buffer),
+levels_(&levels),
 level_(-1),
 index_(0),
 bb_count_(compute_base_buffer_items(k, n)),
@@ -1301,7 +1301,7 @@ k_(k)
     if (bit_pattern_ == 0) // only a valid check for exact mode in constructor
       index_ = static_cast<uint32_t>(n);
     else
-      level_ = static_cast<int>(levels_.size());
+      level_ = static_cast<int>(levels_->size());
   } else { // find first non-empty item
     if (bb_count_ == 0 && bit_pattern_ > 0) {
       level_ = 0;
@@ -1319,7 +1319,7 @@ template<typename T, typename C, typename A>
 typename quantiles_sketch<T, C, A>::const_iterator& quantiles_sketch<T, C, A>::const_iterator::operator++() {
   ++index_;
 
-  if ((level_ == -1 && index_ == base_buffer_.size() && levels_.size() > 0) || (level_ >= 0 && index_ == k_)) { // go to the next non-empty level
+  if ((level_ == -1 && index_ == base_buffer_->size() && levels_->size() > 0) || (level_ >= 0 && index_ == k_)) { // go to the next non-empty level
     index_ = 0;
     do {
       ++level_;
@@ -1332,7 +1332,7 @@ typename quantiles_sketch<T, C, A>::const_iterator& quantiles_sketch<T, C, A>::c
 }
 
 template<typename T, typename C, typename A>
-typename quantiles_sketch<T, C, A>::const_iterator& quantiles_sketch<T, C, A>::const_iterator::operator++(int) {
+typename quantiles_sketch<T, C, A>::const_iterator quantiles_sketch<T, C, A>::const_iterator::operator++(int) {
   const_iterator tmp(*this);
   operator++();
   return tmp;
@@ -1350,7 +1350,7 @@ bool quantiles_sketch<T, C, A>::const_iterator::operator!=(const const_iterator&
 
 template<typename T, typename C, typename A>
 auto quantiles_sketch<T, C, A>::const_iterator::operator*() const -> reference {
-  return value_type(level_ == -1 ? base_buffer_[index_] : levels_[level_][index_], weight_);
+  return value_type(level_ == -1 ? (*base_buffer_)[index_] : (*levels_)[level_][index_], weight_);
 }
 
 template<typename T, typename C, typename A>

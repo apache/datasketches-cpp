@@ -479,6 +479,8 @@ public:
   /**
    * Iterator pointing to the first item in the sketch.
    * If the sketch is empty, the returned iterator must not be dereferenced or incremented.
+   * The iterator refers to the items of this sketch, so it must not be used after this sketch
+   * is updated, merged, assigned to, moved or destroyed.
    * @return iterator pointing to the first item in the sketch
    */
   const_iterator begin() const;
@@ -658,7 +660,7 @@ public:
   using reference = const value_type;
 
   const_iterator& operator++();
-  const_iterator& operator++(int);
+  const_iterator operator++(int);
   bool operator==(const const_iterator& other) const;
   bool operator!=(const const_iterator& other) const;
   reference operator*() const;
@@ -667,8 +669,8 @@ private:
   friend class quantiles_sketch<T, C, A>;
   using Level = std::vector<T, A>;
   using AllocLevel = typename std::allocator_traits<A>::template rebind_alloc<Level>;
-  Level base_buffer_;
-  std::vector<Level, AllocLevel> levels_;
+  const Level* base_buffer_;
+  const std::vector<Level, AllocLevel>* levels_;
   int level_;
   uint32_t index_;
   uint32_t bb_count_;
