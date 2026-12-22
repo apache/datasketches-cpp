@@ -67,6 +67,10 @@ using tdigest_double = tdigest<double>;
  * std::bad_alloc while growing this storage, rather than the constructor. If that happens, the
  * t-Digest is unchanged and can still be used. Call reserve() right after construction to allocate
  * the full storage up front.
+ *
+ * Very large streams: tdigest<float> keeps the weight of each centroid in 32 bits. Beyond several
+ * billion values (more for a larger k) this limits how far centroids can be combined, so the
+ * t-Digest grows and becomes less accurate. Use tdigest<double>, which has 64-bit weights.
  */
 template <typename T, typename Allocator>
 class tdigest {

@@ -879,6 +879,49 @@ TEST_CASE("float: merge keeps a total weight above 32 bits", "[tdigest]") {
   REQUIRE(td.get_total_weight() == other.get_total_weight() + 1);
 }
 
+TEST_CASE("float: quantile between centroids whose weights add up to more than 32 bits", "[tdigest]") {
+  tdigest_float td(100);
+  for (int i = 1; i <= 4; ++i) td.update(static_cast<float>(i));
+  auto bytes = td.serialize();
+  const size_t first_weight_offset = header_size + counts_size + 3 * sizeof(float);
+  const size_t centroid_size = sizeof(float) + sizeof(uint32_t);
+  REQUIRE(bytes.size() == first_weight_offset - sizeof(float) + 4 * centroid_size);
+  for (size_t i = 1; i < 3; ++i) write_bytes(bytes, first_weight_offset + i * centroid_size, static_cast<uint32_t>(3000000000U));
+  const auto image = tdigest_float::deserialize(bytes.data(), bytes.size());
+  REQUIRE(image.get_total_weight() == 6000000002ULL);
+  // the middle of the stream is halfway between the two heavy centroids
+  REQUIRE(image.get_quantile(0.5) == Approx(2.5).margin(1e-6));
+  REQUIRE(image.get_quantile(0.4) == Approx(2.3).margin(1e-6));
+  REQUIRE(image.get_quantile(0.6) == Approx(2.7).margin(1e-6));
+}
+
+TEST_CASE("float: centroid weights stay within 32 bits when the total weight is very large", "[tdigest]") {
+  const uint16_t k = GENERATE(as<uint16_t>(), 100, 200);
+  CAPTURE(k);
+  tdigest_float td(k);
+  const int n = 1 << 14;
+  // values from 0 to 1 in a scattered order (the multiplier is odd, so each appears once)
+  for (int i = 0; i < n; ++i) td.update(static_cast<float>((i * 5167) % n) / n);
+  for (int lg_n = 15; lg_n <= 40; ++lg_n) {
+    const tdigest_float copy(td);
+    td.merge(copy);
+    CAPTURE(lg_n);
+    REQUIRE(td.get_total_weight() == 1ULL << lg_n);
+    uint64_t sum = 0;
+    for (const auto& c: td) sum += c.second;
+    REQUIRE(sum == td.get_total_weight());
+    for (const double rank: {0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99}) {
+      CAPTURE(rank);
+      REQUIRE(td.get_quantile(rank) == Approx(rank).margin(0.1));
+      REQUIRE(td.get_rank(static_cast<float>(rank)) == Approx(rank).margin(0.1));
+    }
+  }
+  const auto bytes = td.serialize();
+  const auto image = tdigest_float::deserialize(bytes.data(), bytes.size());
+  REQUIRE(image.get_total_weight() == td.get_total_weight());
+  REQUIRE(image.get_quantile(0.5) == td.get_quantile(0.5));
+}
+
 TEST_CASE("values near the limits of double keep finite quantiles and ranks", "[tdigest]") {
   const double big = GENERATE(std::numeric_limits<double>::max() / 2, std::numeric_limits<double>::max());
   CAPTURE(big);

@@ -300,7 +300,8 @@ T tdigest<T, A>::get_quantile(double rank) const {
   // interpolate between extremes
   double weight_so_far = first_weight / 2.0;
   for (size_t i = 0; i < centroids_.size() - 1; ++i) {
-    const double dw = (centroids_[i].get_weight() + centroids_[i + 1].get_weight()) / 2.0;
+    // add as double: the sum of two weights may not fit W
+    const double dw = (static_cast<double>(centroids_[i].get_weight()) + static_cast<double>(centroids_[i + 1].get_weight())) / 2.0;
     if (weight_so_far + dw > weight) {
       // the target weight is between centroids i and i+1
       double left_weight = 0;
@@ -403,7 +404,10 @@ void tdigest<T, A>::merge(vector_centroid& buffer, uint64_t weight) {
   while (it != buffer.end()) {
     const double proposed_weight = static_cast<double>(static_cast<uint64_t>(centroids_.back().get_weight()) + it->get_weight());
     bool add_this = false;
-    if (std::distance(buffer.begin(), it) != 1 && std::distance(buffer.end(), it) != 1) {
+    // Centroids whose combined weight does not fit W stay separate. For float (32-bit weights) this
+    // means more centroids, and so a larger sketch, when the total weight is very large.
+    const bool fits = it->get_weight() <= std::numeric_limits<W>::max() - centroids_.back().get_weight();
+    if (fits && std::distance(buffer.begin(), it) != 1 && std::distance(buffer.end(), it) != 1) {
       const double q0 = weight_so_far / centroids_weight_;
       const double q2 = (weight_so_far + proposed_weight) / centroids_weight_;
       const double normalizer = scale_function().normalizer(2 * k_, static_cast<double>(centroids_weight_));
