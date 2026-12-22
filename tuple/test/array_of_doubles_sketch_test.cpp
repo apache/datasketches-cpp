@@ -135,6 +135,56 @@ TEST_CASE("aod sketch: bytes serialize deserialize - estimation mode", "[tuple_s
   }
 }
 
+TEST_CASE("aod sketch: stream and bytes readers decode the same way", "[tuple_sketch]") {
+  for (const int n: {0, 1, 100, 10000}) {
+    CAPTURE(n);
+    auto update_sketch = update_array_of_doubles_sketch::builder(2).build();
+    std::vector<double> values = {1, 2};
+    for (int i = 0; i < n; ++i) update_sketch.update(i, values);
+    const auto image = update_sketch.compact().serialize();
+    const auto from_bytes = compact_array_of_doubles_sketch::deserialize(image.data(), image.size());
+    // the stream holds the image followed by 3 more bytes: the stream reader must leave exactly those
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(image.data()), image.size());
+    s.write("end", 3);
+    const auto from_stream = compact_array_of_doubles_sketch::deserialize(s);
+    char rest[4] = {0};
+    s.read(rest, 4);
+    REQUIRE(s.gcount() == 3);
+    REQUIRE(std::string(rest) == "end");
+    REQUIRE(from_stream.is_empty() == from_bytes.is_empty());
+    REQUIRE(from_stream.is_ordered() == from_bytes.is_ordered());
+    REQUIRE(from_stream.get_seed_hash() == from_bytes.get_seed_hash());
+    REQUIRE(from_stream.get_theta64() == from_bytes.get_theta64());
+    REQUIRE(from_stream.get_num_values() == from_bytes.get_num_values());
+    REQUIRE(from_stream.get_num_retained() == from_bytes.get_num_retained());
+    auto it = from_bytes.begin();
+    for (const auto& entry: from_stream) {
+      REQUIRE(entry.first == it->first);
+      REQUIRE(entry.second == it->second);
+      ++it;
+    }
+  }
+}
+
+TEST_CASE("aod sketch: deserialize checks the seed of a non-empty sketch with no entries", "[tuple_sketch]") {
+  // with p < 1 an update makes the sketch non-empty even if its key is not retained
+  auto update_sketch = update_array_of_doubles_sketch::builder().set_p(0.001f).build();
+  std::vector<double> values = {1};
+  update_sketch.update(1, values);
+  REQUIRE_FALSE(update_sketch.is_empty());
+  REQUIRE(update_sketch.get_num_retained() == 0);
+  const auto image = update_sketch.compact().serialize();
+
+  const auto sketch = compact_array_of_doubles_sketch::deserialize(image.data(), image.size());
+  REQUIRE_FALSE(sketch.is_empty());
+  REQUIRE(sketch.get_num_retained() == 0);
+  REQUIRE_THROWS_AS(compact_array_of_doubles_sketch::deserialize(image.data(), image.size(), 123), std::invalid_argument);
+  std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+  s.write(reinterpret_cast<const char*>(image.data()), image.size());
+  REQUIRE_THROWS_AS(compact_array_of_doubles_sketch::deserialize(s, 123), std::invalid_argument);
+}
+
 TEST_CASE("aod union: half overlap", "[tuple_sketch]") {
   std::vector<double> a = {1};
 

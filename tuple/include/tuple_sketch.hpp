@@ -657,6 +657,21 @@ protected:
   static void check_empty_v3(uint64_t pre0);
   void check_entries() const;
 
+  // The decoded preamble: everything before the entries.
+  struct header_data {
+    bool is_empty;
+    bool is_ordered;
+    uint16_t seed_hash;
+    uint32_t num_entries;
+    uint64_t theta;
+  };
+  // Size of the preamble in bytes, from its first 8 bytes.
+  // A malformed preamble gives the size that lets parse_header() reject it.
+  static size_t header_size_bytes(const char* ptr);
+  // Checks and decodes the preamble. Both readers use it: the bytes reader on the whole image,
+  // the stream reader on the preamble only, read from the stream first.
+  static header_data parse_header(const char* ptr, size_t size, uint64_t seed);
+
   template<typename E, typename EK, typename P, typename S, typename CS, typename A> friend class theta_union_base;
   template<typename E, typename EK, typename P, typename S, typename CS, typename A> friend class theta_intersection_base;
   template<typename E, typename EK, typename CS, typename A> friend class theta_set_difference_base;

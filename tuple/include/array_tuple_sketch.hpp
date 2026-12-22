@@ -254,6 +254,22 @@ public:
 private:
   uint8_t num_values_;
 
+  // The decoded preamble: everything before the keys.
+  struct header_data {
+    bool is_empty;
+    bool is_ordered;
+    bool has_entries;
+    uint8_t num_values;
+    uint16_t seed_hash;
+    uint32_t num_entries;
+    uint64_t theta;
+  };
+  // Size of the preamble in bytes, from its first 16 bytes: 24 with entries, otherwise 16.
+  static size_t header_size_bytes(const char* ptr);
+  // Checks and decodes the preamble. Both readers use it: the bytes reader on the whole image,
+  // the stream reader on the preamble only, read from the stream first.
+  static header_data parse_header(const char* ptr, size_t size, uint64_t seed);
+
   template<typename Ar, typename P, typename Al> friend class array_tuple_union;
   template<typename Ar, typename P, typename Al> friend class array_tuple_intersection;
   template<typename Ar, typename Al> friend class array_tuple_a_not_b;
