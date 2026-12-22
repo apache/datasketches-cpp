@@ -487,8 +487,9 @@ bool var_opt_union<T, A>::detect_and_handle_subcase_of_pseudo_exact(var_opt_sket
     return false;
   } else {
 
-    // explicitly enforce rule that items in H should not be lighter than the sketch's tau
-    const bool anti_condition4 = there_exist_unmarked_h_items_lighter_than_target(gadget_.get_tau());
+    // explicitly enforce rule that items in H should not be lighter than the sketch's tau,
+    // which will be the outer tau; the gadget has no items in R here, so it has no tau
+    const bool anti_condition4 = there_exist_unmarked_h_items_lighter_than_target(get_outer_tau());
     if (anti_condition4) {
       return false;
     } else {
