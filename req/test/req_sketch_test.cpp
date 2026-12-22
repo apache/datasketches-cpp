@@ -21,6 +21,7 @@
 
 #include <req_sketch.hpp>
 #include <undersized_serde.hpp>
+#include <postfix_increment_check.hpp>
 
 #include <fstream>
 #include <sstream>
@@ -1164,6 +1165,18 @@ TEST_CASE("req sketch: exact min and max at ranks 0 and 1, strings", "[req_sketc
 
 TEST_CASE("req sketch: sorted view of an empty sketch is empty", "[req_sketch]") {
   REQUIRE(req_sketch<float>(12).get_sorted_view().size() == 0);
+}
+
+TEST_CASE("req sketch: postfix increment of an iterator", "[req_sketch]") {
+  const int n = GENERATE(1, 10, 1000); // exact and estimation mode
+  req_sketch<float> sketch(4);
+  req_sketch<std::string> string_sketch(4);
+  for (int i = 0; i < n; ++i) {
+    sketch.update(static_cast<float>(i));
+    string_sketch.update("a string that is too long to be stored inline " + std::to_string(i));
+  }
+  check_postfix_increment(sketch.begin(), sketch.end(), sketch.get_num_retained());
+  check_postfix_increment(string_sketch.begin(), string_sketch.end(), string_sketch.get_num_retained());
 }
 
 } /* namespace datasketches */

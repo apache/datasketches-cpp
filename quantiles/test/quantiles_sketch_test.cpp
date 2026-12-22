@@ -29,6 +29,7 @@
 #include <test_allocator.hpp>
 #include <common_defs.hpp>
 #include <undersized_serde.hpp>
+#include <postfix_increment_check.hpp>
 
 namespace datasketches {
 
@@ -1192,6 +1193,18 @@ TEST_CASE("quantiles sketch: exact min and max at ranks 0 and 1, strings", "[qua
 TEST_CASE("quantiles sketch: sorted view of an empty sketch is empty", "[quantiles_sketch]") {
   const quantiles_float_sketch sketch(32, std::less<float>(), 0);
   REQUIRE(sketch.get_sorted_view().size() == 0);
+}
+
+TEST_CASE("quantiles sketch: postfix increment of an iterator", "[quantiles_sketch]") {
+  const int n = GENERATE(1, 10, 1000); // exact and estimation mode
+  quantiles_sketch<float> sketch(16);
+  quantiles_sketch<std::string> string_sketch(16);
+  for (int i = 0; i < n; ++i) {
+    sketch.update(static_cast<float>(i));
+    string_sketch.update("a string that is too long to be stored inline " + std::to_string(i));
+  }
+  check_postfix_increment(sketch.begin(), sketch.end(), sketch.get_num_retained());
+  check_postfix_increment(string_sketch.begin(), string_sketch.end(), string_sketch.get_num_retained());
 }
 
 } /* namespace datasketches */

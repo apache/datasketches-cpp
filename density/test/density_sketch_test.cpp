@@ -25,6 +25,7 @@
 
 #include <density_sketch.hpp>
 #include <test_allocator.hpp>
+#include <postfix_increment_check.hpp>
 #include "stream_count_check.hpp"
 
 namespace datasketches {
@@ -633,6 +634,13 @@ TEST_CASE("density sketch: stream reader allocates as the data arrives", "[densi
   check_stream_counts(s.str(), [](std::istream& is) {
     density_test_sketch::deserialize(is, gaussian_kernel<float>(), test_allocator<float>(0));
   });
+}
+
+TEST_CASE("density sketch: postfix increment of an iterator", "[density_sketch]") {
+  const int n = GENERATE(1, 10, 1000); // exact and estimation mode
+  density_sketch<float> sketch(10, 2);
+  for (int i = 0; i < n; ++i) sketch.update(std::vector<float>{static_cast<float>(i), 1});
+  check_postfix_increment(sketch.begin(), sketch.end(), sketch.get_num_retained());
 }
 
 } /* namespace datasketches */
