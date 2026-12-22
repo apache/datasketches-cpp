@@ -29,6 +29,7 @@
 #include <random>
 #include <chrono>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 /// DataSketches namespace
@@ -60,6 +61,20 @@ namespace random_utils {
 // utility function to hide unused compiler warning
 // usually has no additional cost
 template<typename T> void unused(T&&...) {}
+
+// The argument for constructing a T from a U, where the caller asked for the conversion.
+// Between arithmetic types the conversion is explicit, so that a narrowing one (double to float)
+// gives no compiler warning. Any other type is passed through: T is constructed directly from it.
+template<typename T, typename U, typename std::enable_if<
+    std::is_arithmetic<T>::value && std::is_arithmetic<typename std::decay<U>::type>::value, int>::type = 0>
+constexpr T convert_arg(U&& value) noexcept {
+  return static_cast<T>(value);
+}
+template<typename T, typename U, typename std::enable_if<
+    !(std::is_arithmetic<T>::value && std::is_arithmetic<typename std::decay<U>::type>::value), int>::type = 0>
+constexpr U&& convert_arg(U&& value) noexcept {
+  return static_cast<U&&>(value);
+}
 
 // A normalized rank must be from 0 to 1. NaN fails every comparison, so it needs its own test.
 static inline void check_normalized_rank(double rank) {

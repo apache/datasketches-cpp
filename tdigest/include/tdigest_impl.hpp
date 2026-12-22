@@ -113,6 +113,16 @@ inline W checked_compat_weight(double weight) {
   return static_cast<W>(weight);
 }
 
+// The reference implementation's values are doubles. One outside the range of T
+// would become infinite.
+template<typename T>
+inline T checked_compat_value(double value, const char* name) {
+  if (!(std::fabs(value) <= static_cast<double>(std::numeric_limits<T>::max()))) {
+    throw std::invalid_argument(std::string(name) + " is outside the range of the value type");
+  }
+  return static_cast<T>(value);
+}
+
 // (a - b) / (c - d) for values whose differences may not be finite near the
 // limits of the type; halving both differences keeps them finite.
 inline double ratio_of_differences(double a, double b, double c, double d) {
@@ -275,11 +285,11 @@ T tdigest<T, A>::get_quantile(double rank) const {
   const double weight = rank * centroids_weight_;
   if (weight < 1) return min_;
   if (weight > centroids_weight_ - 1.0) return max_;
-  const double first_weight = centroids_.front().get_weight();
+  const double first_weight = static_cast<double>(centroids_.front().get_weight());
   if (first_weight > 1 && weight < first_weight / 2.0) {
     return static_cast<T>(interpolate(min_, centroids_.front().get_mean(), (weight - 1.0) / (first_weight / 2.0 - 1.0)));
   }
-  const double last_weight = centroids_.back().get_weight();
+  const double last_weight = static_cast<double>(centroids_.back().get_weight());
   if (last_weight > 1 && centroids_weight_ - weight <= last_weight / 2.0) {
     // A last centroid of weight 2 makes the denominator zero. The only rank that
     // reaches this branch is the one that returns the stored maximum.
@@ -380,7 +390,7 @@ string<A> tdigest<T, A>::to_string(bool print_centroids) const {
 
 // assumes that there is enough room in the input buffer to add centroids from this tdigest
 template<typename T, typename A>
-void tdigest<T, A>::merge(vector_centroid& buffer, W weight) {
+void tdigest<T, A>::merge(vector_centroid& buffer, uint64_t weight) {
   std::copy(centroids_.begin(), centroids_.end(), std::back_inserter(buffer));
   centroids_.clear();
   std::stable_sort(buffer.begin(), buffer.end(), centroid_cmp());
@@ -391,12 +401,12 @@ void tdigest<T, A>::merge(vector_centroid& buffer, W weight) {
   ++it;
   double weight_so_far = 0;
   while (it != buffer.end()) {
-    const double proposed_weight = centroids_.back().get_weight() + it->get_weight();
+    const double proposed_weight = static_cast<double>(static_cast<uint64_t>(centroids_.back().get_weight()) + it->get_weight());
     bool add_this = false;
     if (std::distance(buffer.begin(), it) != 1 && std::distance(buffer.end(), it) != 1) {
       const double q0 = weight_so_far / centroids_weight_;
       const double q2 = (weight_so_far + proposed_weight) / centroids_weight_;
-      const double normalizer = scale_function().normalizer(2 * k_, centroids_weight_);
+      const double normalizer = scale_function().normalizer(2 * k_, static_cast<double>(centroids_weight_));
       add_this = proposed_weight <= centroids_weight_ * std::min(scale_function().max(q0, normalizer), scale_function().max(q2, normalizer));
     }
     if (add_this) {
@@ -684,10 +694,11 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
       check_not_infinite(mean, "centroid mean");
       check_mean_in_range(mean, min, max);
       const W weight = checked_compat_weight<W>(weight_double);
-      centroids.push_back(centroid(mean, weight));
+      centroids.push_back(centroid(checked_compat_value<T>(mean, "centroid mean"), weight));
       add_weight_checked(total_weight, weight);
     }
-    return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
+    return tdigest(false, k, checked_compat_value<T>(min, "min"), checked_compat_value<T>(max, "max"),
+        std::move(centroids), total_weight, vector_t(allocator));
   }
   // COMPAT_FLOAT: compatibility with asSmallBytes()
   const auto min = read_big_endian<double>(is); // reference implementation uses doubles for min and max
@@ -716,7 +727,8 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(std::istream& is, const A& alloc
     c = centroid(mean, weight);
     add_weight_checked(total_weight, weight);
   }
-  return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
+  return tdigest(false, k, checked_compat_value<T>(min, "min"), checked_compat_value<T>(max, "max"),
+        std::move(centroids), total_weight, vector_t(allocator));
 }
 
 // compatibility with the format of the reference implementation
@@ -766,10 +778,11 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
       check_not_infinite(mean, "centroid mean");
       check_mean_in_range(mean, min, max);
       const W w = checked_compat_weight<W>(weight);
-      c = centroid(mean, w);
+      c = centroid(checked_compat_value<T>(mean, "centroid mean"), w);
       add_weight_checked(total_weight, w);
     }
-    return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
+    return tdigest(false, k, checked_compat_value<T>(min, "min"), checked_compat_value<T>(max, "max"),
+        std::move(centroids), total_weight, vector_t(allocator));
   }
   // COMPAT_FLOAT: compatibility with asSmallBytes()
   ensure_minimum_memory(end_ptr - ptr, sizeof(double) * 2 + sizeof(float) + sizeof(uint16_t) * 3);
@@ -812,7 +825,8 @@ tdigest<T, A> tdigest<T, A>::deserialize_compat(const void* bytes, size_t size, 
     c = centroid(mean, w);
     add_weight_checked(total_weight, w);
   }
-  return tdigest(false, k, min, max, std::move(centroids), total_weight, vector_t(allocator));
+  return tdigest(false, k, checked_compat_value<T>(min, "min"), checked_compat_value<T>(max, "max"),
+        std::move(centroids), total_weight, vector_t(allocator));
 }
 
 template<typename T, typename A>
@@ -886,7 +900,7 @@ tdigest<T, A>::const_iterator::const_iterator(const tdigest& tdigest_, const boo
   centroids_.insert(centroids_.end(), tmp.centroids_.begin(), tmp.centroids_.end());
 
   if (is_end) {
-    index_ = centroids_.size();
+    index_ = static_cast<uint32_t>(centroids_.size());
   } else {
     index_ = 0;
   }

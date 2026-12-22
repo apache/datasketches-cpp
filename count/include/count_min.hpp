@@ -398,6 +398,10 @@ public:
   allocator_type get_allocator() const;
 
 private:
+  // no negation for an unsigned type
+  static W absolute_weight(W weight, std::true_type) { return weight; }
+  static W absolute_weight(W weight, std::false_type) { return weight >= 0 ? weight : -weight; }
+
   Allocator _allocator;
   uint8_t _serial_version; // determines the row seeds and the hashing
   uint8_t _num_hashes;

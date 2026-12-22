@@ -186,7 +186,7 @@ void cpc_compressor<A>::uncompress(const compressed_state<A>& source, uncompress
     case cpc_sketch_alloc<A>::flavor::SLIDING:
       uncompress_sliding_flavor(source, target, lg_k, num_coupons);
       break;
-    default: std::logic_error("Unknown sketch flavor");
+    default: throw std::logic_error("Unknown sketch flavor");
   }
 }
 

@@ -854,6 +854,31 @@ TEST_CASE("deserialize reference implementation format checks k and weights", "[
   }
 }
 
+TEST_CASE("deserialize reference implementation format checks that values fit the value type", "[tdigest]") {
+  const bool stream = GENERATE(false, true);
+  CAPTURE(stream);
+  std::vector<uint8_t> big;
+  append_big_endian(big, 1e300); // fits double, not float
+  const size_t ref_max_offset = 12; // in the reference format
+  const size_t last_mean_offset = 72;
+  auto bytes = reference_image(100, 1);
+  std::copy(big.begin(), big.end(), bytes.begin() + ref_max_offset);
+  SECTION("max") {}
+  SECTION("max and a centroid mean") {
+    std::copy(big.begin(), big.end(), bytes.begin() + last_mean_offset);
+  }
+  REQUIRE(deserialize_image(bytes, stream).get_max_value() == 1e300);
+  REQUIRE_THROWS_AS(deserialize_image<tdigest_float>(bytes, stream), std::invalid_argument);
+}
+
+TEST_CASE("float: merge keeps a total weight above 32 bits", "[tdigest]") {
+  const auto other = deserialize_image<tdigest_float>(reference_image(100, 4294967295.0), false);
+  tdigest_float td(100);
+  td.update(2.0f);
+  td.merge(other);
+  REQUIRE(td.get_total_weight() == other.get_total_weight() + 1);
+}
+
 TEST_CASE("values near the limits of double keep finite quantiles and ranks", "[tdigest]") {
   const double big = GENERATE(std::numeric_limits<double>::max() / 2, std::numeric_limits<double>::max());
   CAPTURE(big);

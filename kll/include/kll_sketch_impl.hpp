@@ -202,12 +202,12 @@ template<typename FwdT>
 void kll_sketch<T, C, A>::insert_level_zero(FwdT&& item) {
   if (levels_[0] == 0) {
     // item can refer into items_, and internal_update() can destroy it
-    T copy(std::forward<FwdT>(item));
+    T copy(convert_arg<T>(std::forward<FwdT>(item)));
     const uint32_t index = internal_update();
     new (&items_[index]) T(std::move(copy));
   } else {
     // construct the item before counting it, so that a failed copy leaves the sketch unchanged
-    new (&items_[levels_[0] - 1]) T(std::forward<FwdT>(item));
+    new (&items_[levels_[0] - 1]) T(convert_arg<T>(std::forward<FwdT>(item)));
     internal_update();
   }
 }
@@ -316,7 +316,7 @@ void kll_sketch<T, C, A>::copy_items(const O& other) {
   allocate_items();
   auto i = levels_[0];
   try {
-    for (; i < levels_[num_levels_]; ++i) new (&items_[i]) T(other.items_[i]);
+    for (; i < levels_[num_levels_]; ++i) new (&items_[i]) T(convert_arg<T>(other.items_[i]));
   } catch (...) {
     // the destructor doesn't run if a constructor throws, so release the items here
     for (auto j = levels_[0]; j < i; ++j) items_[j].~T();

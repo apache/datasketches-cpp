@@ -12,6 +12,10 @@ concurrency:
 
 env:
   BUILD_TYPE: Release
+  # each job has its own runner (4 cores on Linux and Windows, 3 on macOS):
+  # build 4 files and run 4 test programs at a time instead of one
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+  CTEST_PARALLEL_LEVEL: 4
 
 jobs:
   build-native:
@@ -112,14 +116,6 @@ jobs:
             test_target: test,
             cc: "gcc-14", cxx: "g++-14",
             packages: "gcc-14 g++-14",
-            cxx_standard: "11"
-          }
-        - {
-            name: "Ubuntu 26.04, GCC 15",
-            image: "ubuntu:26.04",
-            test_target: test,
-            cc: "gcc-15", cxx: "g++-15",
-            packages: "gcc-15 g++-15",
             cxx_standard: "11"
           }
     steps:

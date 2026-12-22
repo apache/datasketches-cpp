@@ -96,9 +96,9 @@ public:
       const double frac = static_cast<double>(other.weight_) / static_cast<double>(weight_);
       const T delta = other.mean_ - mean_;
       if (std::isfinite(delta)) {
-        mean_ += delta * frac;
+        mean_ = static_cast<T>(mean_ + delta * frac);
       } else {
-        mean_ = mean_ * (1 - frac) + other.mean_ * frac;
+        mean_ = static_cast<T>(mean_ * (1 - frac) + other.mean_ * frac);
       }
     }
     T get_mean() const { return mean_; }
@@ -331,7 +331,7 @@ private:
 
   bool is_single_value() const;
   uint8_t get_preamble_longs() const;
-  void merge(vector_centroid& buffer, W weight);
+  void merge(vector_centroid& buffer, uint64_t weight);
   // grows centroids_ to hold num centroids, up to centroids_capacity_, before a merge needs them
   void reserve_centroids(size_t num);
 
