@@ -314,50 +314,55 @@ TEST_CASE("hll union: check hll to hll", "[hll_union]") {
   union_two_sketches_with_overlap(1000000, 11, HLL_4);
 }
 
-TEST_CASE("hll union: HLL_6 downsampling matches direct reference", "[hll_union]") {
+
+TEST_CASE("hll union: downsampling matches direct reference for all source types", "[hll_union]") {
 
   const uint8_t source_lg_k = 10;
   const uint8_t union_lg_k = 8;
   const uint64_t n = 10000;
   const uint64_t overlap = n / 2;
 
-  // Create two HLL_6 input sketches.
-  hll_sketch sketch1(source_lg_k, HLL_6);
-  hll_sketch sketch2(source_lg_k, HLL_6);
+  for (const target_hll_type type : {HLL_4, HLL_6, HLL_8}) {
+    CAPTURE(type);
 
-  // Create a direct reference sketch.
-  hll_sketch control(union_lg_k, HLL_8);
+    // Create two input sketches using the current source type.
+    hll_sketch sketch1(source_lg_k, type);
+    hll_sketch sketch2(source_lg_k, type);
 
-  // Insert elements into the first sketch.
-  for (uint64_t i = 0; i < n; ++i) {
-    sketch1.update(i);
-    control.update(i);
-  }
+    // Create a direct reference sketch.
+    hll_sketch control(union_lg_k, HLL_8);
 
-  // Insert overlapping elements into the second sketch.
-  for (uint64_t i = overlap; i < n + overlap; ++i) {
-    sketch2.update(i);
-    control.update(i);
-  }
+    // Insert elements into the first sketch.
+    for (uint64_t i = 0; i < n; ++i) {
+      sketch1.update(i);
+      control.update(i);
+    }
 
-  // Merge both sketches using HLL Union.
-  hll_union u(union_lg_k);
-  u.update(sketch1);
-  u.update(sketch2);
+    // Insert overlapping elements into the second sketch.
+    for (uint64_t i = overlap; i < n + overlap; ++i) {
+      sketch2.update(i);
+      control.update(i);
+    }
 
-  // Serialize both results.
-  const auto actual = u.get_result(HLL_8).serialize_updatable();
-  const auto expected = control.serialize_updatable();
+    // Merge both sketches using HLL Union.
+    hll_union u(union_lg_k);
+    u.update(sketch1);
+    u.update(sketch2);
 
-  // HLL register array starts at the shared HLL byte-array offset.
-  constexpr size_t register_start = hll_constants::HLL_BYTE_ARR_START;
+    // Serialize both results.
+    const auto actual = u.get_result(HLL_8).serialize_updatable();
+    const auto expected = control.serialize_updatable();
 
-  REQUIRE(actual.size() == expected.size());
+    // HLL register array starts at the shared HLL byte-array offset.
+    constexpr size_t register_start = hll_constants::HLL_BYTE_ARR_START;
 
-  // Compare the actual register arrays.
-  for (size_t i = register_start; i < actual.size(); ++i) {
-    INFO("Register index: " << (i - register_start));
-    REQUIRE(actual[i] == expected[i]);
+    REQUIRE(actual.size() == expected.size());
+
+    // Compare the actual register arrays.
+    for (size_t i = register_start; i < actual.size(); ++i) {
+      INFO("Source type: " << type << ", Register index: " << (i - register_start));
+      REQUIRE(actual[i] == expected[i]);
+    }
   }
 }
 
