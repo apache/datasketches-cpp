@@ -294,12 +294,12 @@ $(function() {
 <div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span><span class="keywordtype">void</span> kll_sketch&lt;T, C, A&gt;::insert_level_zero(FwdT&amp;&amp; item) {</div>
 <div class="line"><a id="l00203" name="l00203"></a><span class="lineno">  203</span>  <span class="keywordflow">if</span> (levels_[0] == 0) {</div>
 <div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span>    <span class="comment">// item can refer into items_, and internal_update() can destroy it</span></div>
-<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>    T copy(std::forward&lt;FwdT&gt;(item));</div>
+<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>    T copy(convert_arg&lt;T&gt;(std::forward&lt;FwdT&gt;(item)));</div>
 <div class="line"><a id="l00206" name="l00206"></a><span class="lineno">  206</span>    <span class="keyword">const</span> uint32_t index = internal_update();</div>
 <div class="line"><a id="l00207" name="l00207"></a><span class="lineno">  207</span>    <span class="keyword">new</span> (&amp;items_[index]) T(std::move(copy));</div>
 <div class="line"><a id="l00208" name="l00208"></a><span class="lineno">  208</span>  } <span class="keywordflow">else</span> {</div>
 <div class="line"><a id="l00209" name="l00209"></a><span class="lineno">  209</span>    <span class="comment">// construct the item before counting it, so that a failed copy leaves the sketch unchanged</span></div>
-<div class="line"><a id="l00210" name="l00210"></a><span class="lineno">  210</span>    <span class="keyword">new</span> (&amp;items_[levels_[0] - 1]) T(std::forward&lt;FwdT&gt;(item));</div>
+<div class="line"><a id="l00210" name="l00210"></a><span class="lineno">  210</span>    <span class="keyword">new</span> (&amp;items_[levels_[0] - 1]) T(convert_arg&lt;T&gt;(std::forward&lt;FwdT&gt;(item)));</div>
 <div class="line"><a id="l00211" name="l00211"></a><span class="lineno">  211</span>    internal_update();</div>
 <div class="line"><a id="l00212" name="l00212"></a><span class="lineno">  212</span>  }</div>
 <div class="line"><a id="l00213" name="l00213"></a><span class="lineno">  213</span>}</div>
@@ -412,7 +412,7 @@ $(function() {
 <div class="line"><a id="l00316" name="l00316"></a><span class="lineno">  316</span>  allocate_items();</div>
 <div class="line"><a id="l00317" name="l00317"></a><span class="lineno">  317</span>  <span class="keyword">auto</span> i = levels_[0];</div>
 <div class="line"><a id="l00318" name="l00318"></a><span class="lineno">  318</span>  <span class="keywordflow">try</span> {</div>
-<div class="line"><a id="l00319" name="l00319"></a><span class="lineno">  319</span>    <span class="keywordflow">for</span> (; i &lt; levels_[num_levels_]; ++i) <span class="keyword">new</span> (&amp;items_[i]) T(other.items_[i]);</div>
+<div class="line"><a id="l00319" name="l00319"></a><span class="lineno">  319</span>    <span class="keywordflow">for</span> (; i &lt; levels_[num_levels_]; ++i) new (&amp;items_[i]) T(convert_arg&lt;T&gt;(other.items_[i]));</div>
 <div class="line"><a id="l00320" name="l00320"></a><span class="lineno">  320</span>  } <span class="keywordflow">catch</span> (...) {</div>
 <div class="line"><a id="l00321" name="l00321"></a><span class="lineno">  321</span>    <span class="comment">// the destructor doesn&#39;t run if a constructor throws, so release the items here</span></div>
 <div class="line"><a id="l00322" name="l00322"></a><span class="lineno">  322</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> j = levels_[0]; j &lt; i; ++j) items_[j].~T();</div>

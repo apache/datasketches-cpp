@@ -266,7 +266,7 @@ $(function() {
 <div class="line"><a id="l00186" name="l00186"></a><span class="lineno">  186</span>    <span class="keywordflow">case</span> cpc_sketch_alloc&lt;A&gt;::flavor::SLIDING:</div>
 <div class="line"><a id="l00187" name="l00187"></a><span class="lineno">  187</span>      uncompress_sliding_flavor(source, target, lg_k, num_coupons);</div>
 <div class="line"><a id="l00188" name="l00188"></a><span class="lineno">  188</span>      <span class="keywordflow">break</span>;</div>
-<div class="line"><a id="l00189" name="l00189"></a><span class="lineno">  189</span>    <span class="keywordflow">default</span>: std::logic_error(<span class="stringliteral">&quot;Unknown sketch flavor&quot;</span>);</div>
+<div class="line"><a id="l00189" name="l00189"></a><span class="lineno">  189</span>    <span class="keywordflow">default</span>: <span class="keywordflow">throw</span> std::logic_error(<span class="stringliteral">&quot;Unknown sketch flavor&quot;</span>);</div>
 <div class="line"><a id="l00190" name="l00190"></a><span class="lineno">  190</span>  }</div>
 <div class="line"><a id="l00191" name="l00191"></a><span class="lineno">  191</span>}</div>
 <div class="line"><a id="l00192" name="l00192"></a><span class="lineno">  192</span> </div>
