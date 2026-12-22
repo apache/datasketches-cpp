@@ -18,9 +18,9 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 
 #include "array_of_doubles_sketch.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -31,7 +31,7 @@ TEST_CASE("aod sketch generate one value", "[serialize_for_java]") {
     for (unsigned i = 0; i < n; ++i) sketch.update(i, std::vector<double>(1, i));
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("aod_1_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("aod_1_n" + std::to_string(n));
     sketch.compact().serialize(os);
   }
 }
@@ -43,7 +43,7 @@ TEST_CASE("aod sketch generate three values", "[serialize_for_java]") {
     for (unsigned i = 0; i < n; ++i) sketch.update(i, std::vector<double>(3, i));
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("aod_3_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("aod_3_n" + std::to_string(n));
     sketch.compact().serialize(os);
   }
 }
@@ -55,7 +55,7 @@ TEST_CASE("aod sketch generate non-empty no entries", "[serialize_for_java]") {
   sketch.update(1, std::vector<double>({1}));
   REQUIRE_FALSE(sketch.is_empty());
   REQUIRE(sketch.get_num_retained() == 0);
-  std::ofstream os("aod_1_non_empty_no_entries_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("aod_1_non_empty_no_entries");
   sketch.compact().serialize(os);
 }
 

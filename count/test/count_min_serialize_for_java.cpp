@@ -18,15 +18,15 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 
 #include "count_min_v2_cases.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
 TEST_CASE("count min v2 generate", "[serialize_for_java]") {
   for (const auto& c: count_min_v2_cases) {
-    std::ofstream os(count_min_v2_file_name(c, "cpp"), std::ios::binary);
+    auto os = create_snapshot(count_min_v2_snapshot_name(c));
     make_count_min_v2_case(c).serialize(os);
   }
 }

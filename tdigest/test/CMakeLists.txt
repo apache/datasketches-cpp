@@ -23,13 +23,6 @@ set_target_properties(tdigest_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" tdigest_TEST_BINARY_PATH)
-string(APPEND tdigest_TEST_BINARY_PATH "/")
-target_compile_definitions(tdigest_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${tdigest_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME tdigest_test
   COMMAND tdigest_test

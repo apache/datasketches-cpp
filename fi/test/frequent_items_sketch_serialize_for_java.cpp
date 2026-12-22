@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <frequent_items_sketch.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -35,7 +35,7 @@ TEST_CASE("frequent longs sketch generate", "[serialize_for_java]") {
       REQUIRE(sketch.get_maximum_error() == 0);
     }
     REQUIRE(sketch.get_total_weight() == n);
-    std::ofstream os("frequent_long_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("frequent_long_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }
@@ -52,7 +52,7 @@ TEST_CASE("frequent strings sketch generate", "[serialize_for_java]") {
       REQUIRE(sketch.get_maximum_error() == 0);
     }
     REQUIRE(sketch.get_total_weight() == n);
-    std::ofstream os("frequent_string_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("frequent_string_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }
@@ -66,7 +66,7 @@ TEST_CASE("frequent longs sketch purged to zero items", "[serialize_for_java]") 
   REQUIRE(sketch.get_num_active_items() == 0);
   REQUIRE(sketch.get_total_weight() == 193);
   REQUIRE(sketch.get_maximum_error() == 1);
-  std::ofstream os("frequent_long_purged_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("frequent_long_purged");
   sketch.serialize(os);
 }
 
@@ -77,7 +77,7 @@ TEST_CASE("frequent strings sketch purged to zero items", "[serialize_for_java]"
   REQUIRE(sketch.get_num_active_items() == 0);
   REQUIRE(sketch.get_total_weight() == 193);
   REQUIRE(sketch.get_maximum_error() == 1);
-  std::ofstream os("frequent_string_purged_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("frequent_string_purged");
   sketch.serialize(os);
 }
 
@@ -87,7 +87,7 @@ TEST_CASE("frequent strings sketch ascii", "[serialize_for_java]") {
   sketch.update("bbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 2);
   sketch.update("ccccccccccccccccccccccccccccc", 3);
   sketch.update("ddddddddddddddddddddddddddddd", 4);
-  std::ofstream os("frequent_string_ascii_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("frequent_string_ascii");
   sketch.serialize(os);
 }
 
@@ -100,7 +100,7 @@ TEST_CASE("frequent strings sketch utf8", "[serialize_for_java]") {
   sketch.update("уфхцч", 5);
   sketch.update("шщъыь", 6);
   sketch.update("эюя", 7);
-  std::ofstream os("frequent_string_utf8_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("frequent_string_utf8");
   sketch.serialize(os);
 }
 

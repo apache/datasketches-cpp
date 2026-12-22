@@ -23,13 +23,6 @@ set_target_properties(quantiles_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" QUANTILES_TEST_BINARY_PATH)
-string(APPEND QUANTILES_TEST_BINARY_PATH "/")
-target_compile_definitions(quantiles_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${QUANTILES_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME quantiles_test
   COMMAND quantiles_test

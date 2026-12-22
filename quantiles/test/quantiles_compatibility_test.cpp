@@ -20,19 +20,13 @@
 #include <catch2/catch.hpp>
 #include <cmath>
 #include <sstream>
-#include <fstream>
 
 #include <quantiles_sketch.hpp>
 #include <serde.hpp>
 #include <test_allocator.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
-
-#ifdef TEST_BINARY_INPUT_PATH
-static std::string testBinaryInputPath = TEST_BINARY_INPUT_PATH;
-#else
-static std::string testBinaryInputPath = "test/";
-#endif
 
 // these tests are for compatibility with old versions of Java's
 // Quantiles sketch, which is only for doubles.
@@ -47,21 +41,12 @@ static void quantiles_decode_and_check(uint16_t k, uint64_t n, const std::string
   std::ostringstream filestr;
   filestr << "Qk" << k << "_n" << n << "_v" << version << ".sk";
   // as stream
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  std::string filename = testBinaryInputPath + filestr.str();
-
-  is.open(filename, std::ios::binary);
+  auto is = open_test_resource(filestr.str());
   auto sketch_stream = quantiles_double_sketch::deserialize(is, serde<double>(), std::less<double>(), 0);
-  is.close();
   REQUIRE(sketch_stream.get_quantile(median_rank) == expected_median);
 
   // as bytes
-  std::ifstream infile(filename, std::ios::binary);
-  std::vector<char> bytes(
-    (std::istreambuf_iterator<char>(infile)),
-    (std::istreambuf_iterator<char>()));
-  infile.close();
+  const auto bytes = read_test_resource_bytes(filestr.str());
   auto sketch_bytes = quantiles_double_sketch::deserialize(bytes.data(), bytes.size(), serde<double>(),
       std::less<double>(), 0);
   REQUIRE(sketch_bytes.get_quantile(median_rank) == expected_median);

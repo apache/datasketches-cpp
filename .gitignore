@@ -49,3 +49,5 @@ docs
 serialization_test_data/
 datasketches-java/
 *.sk
+# committed historical test resources are the one exception
+!/test_resources/*.sk

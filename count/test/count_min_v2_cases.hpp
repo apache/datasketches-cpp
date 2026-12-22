@@ -56,8 +56,8 @@ inline count_min_sketch<int64_t> make_count_min_v2_case(const count_min_v2_case&
   return sketch;
 }
 
-inline std::string count_min_v2_file_name(const count_min_v2_case& c, const std::string& language) {
-  return "count_min_v2_" + std::string(c.name) + "_" + language + ".sk";
+inline std::string count_min_v2_snapshot_name(const count_min_v2_case& c) {
+  return "count_min_v2_" + std::string(c.name);
 }
 
 } /* namespace datasketches */

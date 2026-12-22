@@ -23,13 +23,6 @@ set_target_properties(cpc_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" CPC_TEST_BINARY_PATH)
-string(APPEND CPC_TEST_BINARY_PATH "/")
-target_compile_definitions(cpc_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${CPC_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME cpc_test
   COMMAND cpc_test

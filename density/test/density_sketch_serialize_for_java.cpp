@@ -19,11 +19,11 @@
 
 #include <catch2/catch.hpp>
 #include <cmath>
-#include <fstream>
 #include <string>
 #include <vector>
 
 #include "density_sketch.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -38,7 +38,7 @@ TEST_CASE("density sketch float generate", "[serialize_for_java]") {
       const float x = static_cast<float>(i);
       sketch.update(std::vector<float>({x, std::sqrt(x), -x}));
     }
-    std::ofstream os("density_float_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("density_float_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }
@@ -51,7 +51,7 @@ TEST_CASE("density sketch double generate", "[serialize_for_java]") {
       const double x = static_cast<double>(i);
       sketch.update(std::vector<double>({x, std::sqrt(x), -x}));
     }
-    std::ofstream os("density_double_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("density_double_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }

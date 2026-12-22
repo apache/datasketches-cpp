@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <cpc_sketch.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -30,7 +30,7 @@ TEST_CASE("cpc sketch generate", "[serialize_for_java]") {
     for (unsigned i = 1; i <= n; ++i) sketch.update(i);
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.02));
-    std::ofstream os("cpc_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("cpc_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }

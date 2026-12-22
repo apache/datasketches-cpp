@@ -26,13 +26,6 @@ set_target_properties(var_opt_sampling_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" SAMPLING_TEST_BINARY_PATH)
-string(APPEND SAMPLING_TEST_BINARY_PATH "/")
-target_compile_definitions(var_opt_sampling_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${SAMPLING_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME var_opt_sampling_test
   COMMAND var_opt_sampling_test
@@ -53,11 +46,6 @@ target_link_libraries(ebpps_sampling_test sampling common_test_lib)
 
 set_target_properties(ebpps_sampling_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
-)
-
-target_compile_definitions(ebpps_sampling_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${SAMPLING_TEST_BINARY_PATH}"
 )
 
 add_test(

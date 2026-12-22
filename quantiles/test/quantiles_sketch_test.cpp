@@ -36,12 +36,6 @@ namespace datasketches {
 static const double RANK_EPS_FOR_K_128 = 0.01725;
 static const double NUMERIC_NOISE_TOLERANCE = 1E-6;
 
-#ifdef TEST_BINARY_INPUT_PATH
-static std::string testBinaryInputPath = TEST_BINARY_INPUT_PATH;
-#else
-static std::string testBinaryInputPath = "test/";
-#endif
-
 // typical usage would be just quantiles_sketch<float> or quantiles_sketch<std::string>, but here we use test_allocator
 using quantiles_float_sketch = quantiles_sketch<float, std::less<float>, test_allocator<float>>;
 using quantiles_string_sketch = quantiles_sketch<std::string, std::less<std::string>, test_allocator<std::string>>;

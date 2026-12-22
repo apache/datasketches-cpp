@@ -33,12 +33,6 @@
 
 namespace datasketches {
 
-#ifdef TEST_BINARY_INPUT_PATH
-const std::string input_path = TEST_BINARY_INPUT_PATH;
-#else
-const std::string input_path = "test/";
-#endif
-
 TEST_CASE("req sketch: empty", "[req_sketch]") {
   //std::cout << "sizeof(req_float_sketch)=" << sizeof(req_sketch<float>) << "\n";
   req_sketch<float> sketch(12);

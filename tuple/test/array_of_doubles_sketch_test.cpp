@@ -29,12 +29,6 @@
 
 namespace datasketches {
 
-#ifdef TEST_BINARY_INPUT_PATH
-const std::string inputPath = TEST_BINARY_INPUT_PATH;
-#else
-const std::string inputPath = "test/";
-#endif
-
 TEST_CASE("aod sketch: reset", "[tuple_sketch]") {
   auto update_sketch = update_array_of_doubles_sketch::builder().build();
   std::vector<double> a = {1};

@@ -24,7 +24,6 @@
 #include <limits>
 #include <cstring>
 #include <sstream>
-#include <fstream>
 #include <stdexcept>
 #include <vector>
 
@@ -32,17 +31,12 @@
 #include <postfix_increment_check.hpp>
 #include <test_allocator.hpp>
 #include <undersized_serde.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
 static const double RANK_EPS_FOR_K_200 = 0.0133;
 static const double NUMERIC_NOISE_TOLERANCE = 1E-6;
-
-#ifdef TEST_BINARY_INPUT_PATH
-static std::string testBinaryInputPath = TEST_BINARY_INPUT_PATH;
-#else
-static std::string testBinaryInputPath = "test/";
-#endif
 
 // typical usage would be just kll_sketch<float> or kll_sketch<std::string>, but here we use test_allocator
 using kll_float_sketch = kll_sketch<float, std::less<float>, test_allocator<float>>;
@@ -423,9 +417,7 @@ TEST_CASE("kll sketch", "[kll_sketch]") {
   }
 
   SECTION("deserialize one item v1") {
-    std::ifstream is;
-    is.exceptions(std::ios::failbit | std::ios::badbit);
-    is.open(testBinaryInputPath + "kll_sketch_float_one_item_v1.sk", std::ios::binary);
+    auto is = open_test_resource("kll_sketch_float_one_item_v1.sk");
     auto sketch = kll_float_sketch::deserialize(is, serde<float>(), std::less<float>(), 0);
     REQUIRE_FALSE(sketch.is_empty());
     REQUIRE_FALSE(sketch.is_estimation_mode());

@@ -1,0 +1,32 @@
+name: Test Data I/O Check
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+# a new push to a pull request cancels that pull request's runs still in progress;
+# runs on master (pushes, schedules, manual runs) are never cancelled
+concurrency:
+  # a pull request shares one group; any other run gets a group of its own,
+  # since a group also lets only one run wait, which would drop runs on master
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Test data access goes through test_data_io.hpp
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check test data I/O
+        run: tools/check-test-data-io.sh

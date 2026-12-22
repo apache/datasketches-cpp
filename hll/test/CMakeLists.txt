@@ -23,13 +23,6 @@ set_target_properties(hll_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" HLL_TEST_BINARY_PATH)
-string(APPEND HLL_TEST_BINARY_PATH "/")
-target_compile_definitions(hll_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${HLL_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME hll_test
   COMMAND hll_test

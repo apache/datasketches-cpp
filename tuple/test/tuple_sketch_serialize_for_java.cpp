@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <tuple_sketch.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -30,7 +30,7 @@ TEST_CASE("tuple sketch int generate", "[serialize_for_java]") {
     for (unsigned i = 0; i < n; ++i) sketch.update(i, i);
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("tuple_int_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("tuple_int_n" + std::to_string(n));
     sketch.compact().serialize(os);
   }
 }

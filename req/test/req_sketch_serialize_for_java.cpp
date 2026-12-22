@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <req_sketch.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -28,7 +28,7 @@ TEST_CASE("req sketch float generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     req_sketch<float> sketch(12);
     for (unsigned i = 1; i <= n; ++i) sketch.update(i);
-    std::ofstream os("req_float_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("req_float_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }
@@ -38,7 +38,7 @@ TEST_CASE("req sketch float negative generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     req_sketch<float> sketch(12);
     for (unsigned i = 1; i <= n; ++i) sketch.update(-static_cast<float>(i));
-    std::ofstream os("req_float_negative_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("req_float_negative_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }
@@ -48,7 +48,7 @@ TEST_CASE("req sketch float mixed generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     req_sketch<float> sketch(12);
     for (int i = -static_cast<int>(n); i <= static_cast<int>(n); ++i) sketch.update(static_cast<float>(i));
-    std::ofstream os("req_float_mixed_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("req_float_mixed_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }

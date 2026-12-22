@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <var_opt_sketch.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -28,7 +28,7 @@ TEST_CASE("varopt sketch long generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     var_opt_sketch<long> sketch(32);
     for (unsigned i = 1; i <= n; ++i) sketch.update(i);
-    std::ofstream os("varopt_sketch_long_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("varopt_sketch_long_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }
@@ -36,7 +36,7 @@ TEST_CASE("varopt sketch long generate", "[serialize_for_java]") {
 TEST_CASE("varopt sketch string exact", "[serialize_for_java]") {
   var_opt_sketch<std::string> sketch(1024);
   for (unsigned i = 1; i <= 200; ++i) sketch.update(std::to_string(i), 1000.0 / i);
-  std::ofstream os("varopt_sketch_string_exact_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("varopt_sketch_string_exact");
   sketch.serialize(os);
 }
 
@@ -47,7 +47,7 @@ TEST_CASE("varopt sketch long sampling", "[serialize_for_java]") {
   sketch.update(-1L, 100000.0);
   sketch.update(-2L, 110000.0);
   sketch.update(-3L, 120000.0);
-  std::ofstream os("varopt_sketch_long_sampling_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("varopt_sketch_long_sampling");
   sketch.serialize(os);
 }
 
