@@ -321,13 +321,13 @@ T tdigest<T, A>::get_quantile(double rank) const {
       const double w2 = weight_so_far + dw - weight - right_weight;
       // Weight each centroid by the distance to the other one, so the estimate
       // moves toward the nearer centroid.
-      return weighted_average(centroids_[i].get_mean(), w2, centroids_[i + 1].get_mean(), w1);
+      return static_cast<T>(weighted_average(centroids_[i].get_mean(), w2, centroids_[i + 1].get_mean(), w1));
     }
     weight_so_far += dw;
   }
   const double w1 = weight - centroids_weight_ - centroids_.back().get_weight() / 2.0;
   const double w2 = centroids_.back().get_weight() / 2.0 - w1;
-  return weighted_average(centroids_.back().get_mean(), w1, max_, w2);
+  return static_cast<T>(weighted_average(centroids_.back().get_mean(), w1, max_, w2));
 }
 
 template<typename T, typename A>
