@@ -55,6 +55,21 @@ TEST_CASE("tuple sketch float: builder", "[tuple_sketch]") {
   REQUIRE(sketch.get_theta() == 0.5); // theta = p
 }
 
+TEST_CASE("tuple sketch float: update with other arithmetic types", "[tuple_sketch]") {
+  auto sketch = update_tuple_sketch<float>::builder().build();
+  sketch.update(1, 1);     // int
+  sketch.update(1, 2.5);   // double
+  sketch.update(1, 4.0f);  // the update type itself
+  REQUIRE(sketch.get_num_retained() == 1);
+  REQUIRE((*sketch.begin()).second == 7.5f);
+
+  // the value is converted to the update type before it is added
+  auto int_updates = update_tuple_sketch<double, int>::builder().build();
+  int_updates.update(1, 1.75);
+  int_updates.update(1, 1.75);
+  REQUIRE((*int_updates.begin()).second == 2.0);
+}
+
 TEST_CASE("tuple sketch: min lg_k", "[tuple_sketch]") {
   // Tuple sketches reuse theta's builder and hash table, so the same nominal floor
   // (MIN_LG_K = 4, matching Java's ThetaUtil.MIN_LG_NOM_LONGS) and cache floor (MIN_LG_ARR = 5)

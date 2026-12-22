@@ -21,6 +21,7 @@
 #define TUPLE_SKETCH_HPP_
 
 #include <string>
+#include <type_traits>
 
 #include "serde.hpp"
 #include "theta_update_sketch_base.hpp"
@@ -205,6 +206,14 @@ struct default_tuple_update_policy {
   }
   void update(Summary& summary, const Update& update) const {
     summary += update;
+  }
+  // Another arithmetic type (an int for a float sketch) is converted to Update explicitly,
+  // so that a narrowing conversion gives no compiler warning.
+  template<typename Other, typename std::enable_if<
+    std::is_arithmetic<Update>::value && std::is_arithmetic<Other>::value && !std::is_same<Update, Other>::value,
+    int>::type = 0>
+  void update(Summary& summary, const Other& other) const {
+    update(summary, static_cast<Update>(other));
   }
 };
 
