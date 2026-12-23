@@ -1,6 +1,6 @@
 name: C/C++ CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 # a new push to a pull request cancels that pull request's runs still in progress;
 # runs on master (pushes, schedules, manual runs) are never cancelled
@@ -45,7 +45,7 @@ jobs:
             
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: true
           persist-credentials: false
@@ -131,7 +131,7 @@ jobs:
             make \
             ${{ matrix.config.packages }}
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: true
           persist-credentials: false
@@ -193,7 +193,7 @@ jobs:
             git \
             make
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: true
           persist-credentials: false
