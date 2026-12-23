@@ -815,15 +815,17 @@ TEST_CASE("hll allocation failure: auxiliary map growth", "[hll_allocation_failu
 TEST_CASE("hll allocation failure: auxiliary deserialization cleanup", "[hll_allocation_failure]") {
   const allocation_balance balance;
   const bool stream = GENERATE(false, true);
-  const uint32_t entries[4] = {0, 0, 0, 0};
+  const uint32_t entries[4] = {16, 0, 0, 0}; // slot 16 does not exist with lg_k = 4
+  const uint8_t registers[8] = {};
   allocation_failure failure;
   const failing_allocator<uint8_t> allocator(failure);
   if (stream) {
     std::istringstream input(std::string(reinterpret_cast<const char*>(entries), sizeof(entries)));
-    REQUIRE_THROWS_AS(AuxHashMap<failing_allocator<uint8_t>>::deserialize(input, 4, 1, 2, false, allocator),
+    REQUIRE_THROWS_AS(AuxHashMap<failing_allocator<uint8_t>>::deserialize(input, 4, 1, 2, false, registers, allocator),
         std::invalid_argument);
   } else {
-    REQUIRE_THROWS_AS(AuxHashMap<failing_allocator<uint8_t>>::deserialize(entries, sizeof(entries), 4, 1, 2, false, allocator),
+    REQUIRE_THROWS_AS(AuxHashMap<failing_allocator<uint8_t>>::deserialize(entries, sizeof(entries), 4, 1, 2, false,
+        registers, allocator),
         std::invalid_argument);
   }
   balance.check_no_leaks();

@@ -59,7 +59,7 @@ template<typename A>
 AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
                                           uint8_t lgConfigK,
                                           uint32_t auxCount, uint8_t lgAuxArrInts,
-                                          bool srcCompact, const A& allocator) {
+                                          bool srcCompact, const uint8_t* registers, const A& allocator) {
   uint8_t lgArrInts = lgAuxArrInts;
   if (srcCompact) { // early compact versions didn't use LgArr byte field so ignore input
     lgArrInts = HllUtil<A>::computeLgArrInts(HLL, auxCount, lgConfigK);
@@ -83,6 +83,9 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
 
     return slotNo;
   };
+  auto isAuxToken = [registers](uint32_t slotNo) {
+    return ((registers[slotNo >> 1] >> ((slotNo & 1) * 4)) & hll_constants::loNibbleMask) == hll_constants::AUX_TOKEN;
+  };
 
   AuxHashMap<A>* auxHashMap;
   std::unique_ptr<AuxHashMap<A>, std::function<void(AuxHashMap<A>*)>> aux_ptr(nullptr, make_deleter());
@@ -101,9 +104,10 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
     aux_ptr.reset(auxHashMap);
     for (uint32_t i = 0; i < auxCount; ++i) {
       const uint32_t pair = readPair(i);
+      if (pair == hll_constants::EMPTY) { continue; }
       const uint32_t slotNo = getSlotNo(pair);
       const uint8_t value = HllUtil<A>::getValue(pair);
-      auxHashMap->mustAdd(slotNo, value);
+      if (isAuxToken(slotNo)) { auxHashMap->mustAdd(slotNo, value); }
     }
   } else { // updatable
     uint32_t itemsToRead = 1 << lgAuxArrInts;
@@ -117,11 +121,11 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
       if (pair == hll_constants::EMPTY) { continue; }
       const uint32_t slotNo = getSlotNo(pair);
       const uint8_t value = HllUtil<A>::getValue(pair);
-      auxHashMap->mustAdd(slotNo, value);
+      if (isAuxToken(slotNo)) { auxHashMap->mustAdd(slotNo, value); }
     }
   }
 
-  if (auxHashMap->getAuxCount() != auxCount) {
+  if (auxHashMap->getAuxCount() > auxCount) {
     throw std::invalid_argument("Deserialized AuxHashMap has wrong number of entries");
   }
 
@@ -131,7 +135,7 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
 template<typename A>
 AuxHashMap<A>* AuxHashMap<A>::deserialize(std::istream& is, uint8_t lgConfigK,
                                           uint32_t auxCount, uint8_t lgAuxArrInts,
-                                          bool srcCompact, const A& allocator) {
+                                          bool srcCompact, const uint8_t* registers, const A& allocator) {
   uint8_t lgArrInts = lgAuxArrInts;
   if (srcCompact) { // early compact versions didn't use LgArr byte field so ignore input
     lgArrInts = HllUtil<A>::computeLgArrInts(HLL, auxCount, lgConfigK);
@@ -159,12 +163,16 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(std::istream& is, uint8_t lgConfigK,
 
     return slotNo;
   };
+  auto isAuxToken = [registers](uint32_t slotNo) {
+    return ((registers[slotNo >> 1] >> ((slotNo & 1) * 4)) & hll_constants::loNibbleMask) == hll_constants::AUX_TOKEN;
+  };
   if (srcCompact) {
     for (uint32_t i = 0; i < auxCount; ++i) {
       const auto pair = read<int>(is);
+      if (pair == hll_constants::EMPTY) { continue; }
       const uint32_t slotNo = getSlotNo(pair);
-      uint8_t value = HllUtil<A>::getValue(pair);
-      auxHashMap->mustAdd(slotNo, value);
+      const uint8_t value = HllUtil<A>::getValue(pair);
+      if (isAuxToken(slotNo)) { auxHashMap->mustAdd(slotNo, value); }
     }
   } else { // updatable
     const uint32_t itemsToRead = 1 << lgAuxArrInts;
@@ -173,11 +181,11 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(std::istream& is, uint8_t lgConfigK,
       if (pair == hll_constants::EMPTY) { continue; }
       const uint32_t slotNo = getSlotNo(pair);
       const uint8_t value = HllUtil<A>::getValue(pair);
-      auxHashMap->mustAdd(slotNo, value);
+      if (isAuxToken(slotNo)) { auxHashMap->mustAdd(slotNo, value); }
     }
   }
 
-  if (auxHashMap->getAuxCount() != auxCount) {
+  if (auxHashMap->getAuxCount() > auxCount) {
     throw std::invalid_argument("Deserialized AuxHashMap has wrong number of entries");
   }
 

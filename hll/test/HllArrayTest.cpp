@@ -338,6 +338,84 @@ TEST_CASE("hll array: HLL_4 aux entries are checked against the registers", "[hl
   }
 }
 
+// Java 9.0.0 and 9.1.0 can write HLL_4 images with an aux count that is too high,
+// or with an aux entry that is not needed anymore
+TEST_CASE("hll array: unneeded HLL_4 aux entries are ignored", "[hll_array]") {
+  const bool compact = GENERATE(false, true);
+  const bool stream = GENERATE(false, true);
+  const bool has_token = GENERATE(false, true);
+  CAPTURE(compact, stream, has_token);
+  hll_sketch sketch(4, HLL_4);
+  if (has_token) sketch.update(item_for_slot(0, 18, 63));
+  for (uint32_t slot = 0; slot < 16; ++slot) sketch.update(item_for_slot(slot, 1, 1));
+  const auto valid = compact ? sketch.serialize_compact() : sketch.serialize_updatable();
+  const size_t aux_start = hll_constants::HLL_BYTE_ARR_START + 8;
+  const uint32_t aux_count = has_token ? 1 : 0;
+  REQUIRE(valid.size() == aux_start + sizeof(uint32_t) * (compact ? aux_count : 4));
+  auto set_aux_count = [](hll_sketch::vector_bytes& image, uint32_t count) {
+    std::memcpy(image.data() + hll_constants::AUX_COUNT_INT, &count, sizeof(count));
+  };
+  auto check = [&](const hll_sketch::vector_bytes& image) {
+    auto result = deserialize_image(image, stream);
+    REQUIRE(result.serialize_updatable() == sketch.serialize_updatable());
+    REQUIRE(result.serialize_compact() == sketch.serialize_compact());
+    auto expected = sketch;
+    for (int i = 0; i < 1000; ++i) { result.update(i); expected.update(i); }
+    REQUIRE(result.serialize_updatable() == expected.serialize_updatable());
+  };
+  check(valid);
+
+  SECTION("the count is too high") {
+    auto image = valid;
+    set_aux_count(image, aux_count + 2);
+    if (compact && has_token) image.resize(image.size() + 2 * sizeof(uint32_t), 0);
+    check(image);
+  }
+  SECTION("an entry for a slot without a token") {
+    auto image = valid;
+    set_aux_count(image, aux_count + 1);
+    const uint32_t pair = HllUtil<>::pair(5, 15);
+    if (compact) {
+      if (!has_token) return; // then a compact image has no entries
+      image.resize(image.size() + sizeof(pair));
+      std::memcpy(image.data() + image.size() - sizeof(pair), &pair, sizeof(pair));
+    } else {
+      size_t offset = aux_start;
+      uint32_t old_pair;
+      while (std::memcpy(&old_pair, image.data() + offset, sizeof(old_pair)), old_pair != 0) offset += sizeof(old_pair);
+      std::memcpy(image.data() + offset, &pair, sizeof(pair));
+    }
+    check(image);
+  }
+  SECTION("still rejected: the count is too low, or above the number of registers") {
+    auto image = valid;
+    if (has_token) {
+      set_aux_count(image, 0);
+      REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+    }
+    for (const uint32_t count: {17u, 0x80000001u, 0xffffffffu}) {
+      set_aux_count(image, count);
+      REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+    }
+  }
+  SECTION("still rejected: two entries for one slot") {
+    if (!has_token) return;
+    auto image = hll_sketch::deserialize(valid.data(), valid.size()).serialize_compact();
+    set_aux_count(image, 2);
+    const hll_sketch::vector_bytes entry(image.end() - sizeof(uint32_t), image.end());
+    image.insert(image.end(), entry.begin(), entry.end());
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+  SECTION("still rejected: a second token without an entry") {
+    if (!has_token) return;
+    auto image = valid;
+    set_aux_count(image, 2);
+    if (compact) image.resize(image.size() + sizeof(uint32_t), 0);
+    set_hll4_slot(image, 3, hll_constants::AUX_TOKEN);
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+}
+
 TEST_CASE("hll array: lg_k is checked", "[hll_array]") {
   const bool stream = GENERATE(false, true);
   const uint8_t lg_k = GENERATE(uint8_t(0), uint8_t(3), uint8_t(22), uint8_t(255));

@@ -94,9 +94,10 @@ class HllArray : public HllSketchImpl<A> {
 
     // an HLL_8 register holds a value from 0 to 63
     static void checkHll8Registers(const uint8_t* registers, uint32_t numRegisters);
-    static void checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType);
+    static void checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType, uint32_t configK);
+    static bool hasAuxEntries(const uint8_t* registers, uint32_t configK, uint32_t auxCount, bool compact);
     static void checkHll4Aux(const Hll4Array<A>& sketch, uint8_t lgK, uint8_t curMin,
-        const AuxHashMap<A>* auxHashMap, uint32_t auxCount);
+        const AuxHashMap<A>* auxHashMap);
     // checks numAtCurMin, KxQ and the HIP estimate of an image just read against its registers.
     // If the image asks for a rebuild, curMin, numAtCurMin and KxQ are recomputed instead.
     void checkEstimatorState(bool rebuild);
