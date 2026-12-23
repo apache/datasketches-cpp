@@ -737,12 +737,12 @@ void HllArray<A>::check_rebuild_kxq_cur_min() {
   auto it = this->begin(true); // want all slots, including the empty ones
   const auto end = this->end();
   while (it != end) {
-    uint8_t v = HllUtil<A>::getValue(*it);
-    if (v > 0) {
-      if (v < 32) { kxq0 += inv_pow2(v) - 1.0; }
+    const uint8_t value = HllUtil<A>::getValue(*it);
+    if (value > 0) {
+      if (value < 32) { kxq0 += inv_pow2(value) - 1.0; }
       else {
         kxq0 -= 1.0;
-        kxq1 += inv_pow2(v);
+        kxq1 += inv_pow2(value);
       }
     } else {
       ++num_zeros;
