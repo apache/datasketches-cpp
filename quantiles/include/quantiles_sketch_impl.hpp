@@ -27,6 +27,7 @@
 #include <sstream>
 #include <type_traits>
 
+#include "ceiling_power_of_2.hpp"
 #include "count_zeros.hpp"
 #include "conditional_forward.hpp"
 
@@ -466,12 +467,13 @@ auto quantiles_sketch<T, C, A>::deserialize(std::istream &is, const SerDe& serde
 
   // load base buffer
   const uint32_t bb_items = compute_base_buffer_items(k, items_seen);
-  uint32_t items_to_read = (levels_needed == 0 || is_compact) ? bb_items : 2 * k;
   Level base_buffer = deserialize_array(is, bb_items, 2 * k, serde, allocator);
-  if (items_to_read > bb_items) { // either equal or greater, never read fewer items
-    // read remaining items, but don't store them
-    deserialize_array(is, items_to_read - bb_items, items_to_read - bb_items, serde, allocator);
-  }
+  auto skip_padding = [&](uint32_t slots) {
+    const std::streamsize bytes = slots * sizeof(double);
+    is.ignore(bytes);
+    if (is.gcount() != bytes) throw std::runtime_error("truncated quantiles padding");
+  };
+  if (!is_compact) skip_padding(base_buffer_capacity(k, items_seen) - bb_items);
 
   // populate vector of Levels directly
   VectorLevels levels(allocator);
@@ -483,6 +485,7 @@ auto quantiles_sketch<T, C, A>::deserialize(std::istream &is, const SerDe& serde
         Level level = deserialize_array(is, k, k, serde, allocator);
         levels.push_back(std::move(level));
       } else {
+        if (!is_compact) skip_padding(k);
         Level level(allocator);
         level.reserve(k);
         levels.push_back(std::move(level));
@@ -587,14 +590,14 @@ auto quantiles_sketch<T, C, A>::deserialize(const void* bytes, size_t size, cons
 
   // load base buffer
   const uint32_t bb_items = compute_base_buffer_items(k, items_seen);
-  uint32_t items_to_read = (levels_needed == 0 || is_compact) ? bb_items : 2 * k;
   auto base_buffer_pair = deserialize_array(ptr, end_ptr - ptr, bb_items, 2 * k, serde, allocator);
   ptr += base_buffer_pair.second;
-  if (items_to_read > bb_items) { // either equal or greater, never read fewer items
-    // read remaining items, only use to advance the pointer
-    auto extras = deserialize_array(ptr, end_ptr - ptr, items_to_read - bb_items, items_to_read - bb_items, serde, allocator);
-    ptr += extras.second;
-  }
+  auto skip_padding = [&](uint32_t slots) {
+    const size_t bytes = slots * sizeof(double);
+    ensure_minimum_memory(end_ptr - ptr, bytes);
+    ptr += bytes;
+  };
+  if (!is_compact) skip_padding(base_buffer_capacity(k, items_seen) - bb_items);
 
   // populate vector of Levels directly
   VectorLevels levels(allocator);
@@ -608,6 +611,7 @@ auto quantiles_sketch<T, C, A>::deserialize(const void* bytes, size_t size, cons
         ptr += pair.second;
         levels.push_back(std::move(pair.first));
       } else {
+        if (!is_compact) skip_padding(k);
         Level level(allocator);
         level.reserve(k);
         levels.push_back(std::move(level));
@@ -835,6 +839,12 @@ uint32_t quantiles_sketch<T, C, A>::compute_base_buffer_items(uint16_t k, uint64
 }
 
 template<typename T, typename C, typename A>
+uint32_t quantiles_sketch<T, C, A>::base_buffer_capacity(uint16_t k, uint64_t n) {
+  // Java grows the exact-mode buffer by powers of two, starting at four slots.
+  return n <= k ? std::max(4u, ceiling_power_of_2(static_cast<uint32_t>(n))) : 2u * k;
+}
+
+template<typename T, typename C, typename A>
 uint64_t quantiles_sketch<T, C, A>::compute_bit_pattern(uint16_t k, uint64_t n) {
   return n / (static_cast<uint64_t>(2) * k);
 }
@@ -880,6 +890,9 @@ template<typename T, typename C, typename A>
 void quantiles_sketch<T, C, A>::check_header_validity(uint8_t preamble_longs, uint8_t flags_byte, uint8_t serial_version) {
   const bool empty = (flags_byte & (1 << flags::IS_EMPTY)) > 0;
   const bool compact = (flags_byte & (1 << flags::IS_COMPACT)) > 0;
+  if (serial_version == SERIAL_VERSION && !compact && !std::is_same<T, double>::value) {
+    throw std::invalid_argument("non-compact Java quantiles sketches require double items");
+  }
 
   const uint8_t sw = (compact ? 1 : 0) + (2 * (empty ? 1 : 0))
                      + (4 * (serial_version & 0xF)) + (32 * (preamble_longs & 0x3F));
