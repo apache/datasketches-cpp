@@ -740,7 +740,10 @@ void HllArray<A>::check_rebuild_kxq_cur_min() {
     uint8_t v = HllUtil<A>::getValue(*it);
     if (v > 0) {
       if (v < 32) { kxq0 += inv_pow2(v) - 1.0; }
-      else        { kxq1 += inv_pow2(v) - 1.0; }
+      else {
+        kxq0 -= 1.0;
+        kxq1 += inv_pow2(v);
+      }
     } else {
       ++num_zeros;
     }

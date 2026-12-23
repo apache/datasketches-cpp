@@ -18,6 +18,7 @@
  */
 
 #include <catch2/catch.hpp>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -29,6 +30,8 @@ namespace datasketches {
 
 // offsets into the HLL updatable image
 static const size_t CUR_MIN_BYTE = 6;
+static const size_t KXQ0_DOUBLE = 16;
+static const size_t KXQ1_DOUBLE = 24;
 static const size_t NUM_AT_CUR_MIN_INT = 32;
 static const size_t HLL_BYTE_ARR_START = 40;
 
@@ -39,6 +42,10 @@ static hll_sketch make(uint8_t lg_k, target_hll_type type, uint64_t lo, uint64_t
 }
 static uint32_t num_at_cur_min_of(const hll_sketch::vector_bytes& img) {
   uint32_t v; std::memcpy(&v, img.data() + NUM_AT_CUR_MIN_INT, sizeof(v)); return v;
+}
+
+static double double_at(const hll_sketch::vector_bytes& img, size_t offset) {
+  double v; std::memcpy(&v, img.data() + offset, sizeof(v)); return v;
 }
 
 TEST_CASE("hll kxq rebuild: union result is merge-order independent", "[hll_kxq]") {
@@ -97,6 +104,47 @@ TEST_CASE("hll kxq rebuild: stored curMin and numAtCurMin agree with the registe
 
   REQUIRE(img[CUR_MIN_BYTE] == 0);
   REQUIRE(num_at_cur_min_of(img) == zeros);
+}
+
+TEST_CASE("hll kxq rebuild: KxQ is the same as in a sketch of all the items", "[hll_kxq]") {
+  const uint64_t key = 8976502966ULL; // found by search: its register value is 33
+  hll_sketch a = make(10, HLL_8, 0, 1000);
+  const hll_sketch b = make(10, HLL_8, 1000, 2000);
+  hll_sketch all = make(10, HLL_8, 0, 2000);
+  a.update(key);
+  all.update(key);
+
+  hll_union u(10);
+  u.update(a); u.update(b);
+  const auto actual = u.get_result(HLL_8).serialize_updatable();
+  const auto expected = all.serialize_updatable();
+  REQUIRE(double_at(expected, KXQ1_DOUBLE) == std::ldexp(1.0, -33));
+  REQUIRE(double_at(actual, KXQ0_DOUBLE) == double_at(expected, KXQ0_DOUBLE));
+  REQUIRE(double_at(actual, KXQ1_DOUBLE) == double_at(expected, KXQ1_DOUBLE));
+}
+
+TEST_CASE("hll kxq rebuild: a union of very large register values has a finite estimate", "[hll_kxq]") {
+  for (const int value: {31, 32, 53, 54, 63}) {
+    CAPTURE(value);
+    auto img = make(4, HLL_8, 0, 1000).serialize_updatable();
+    std::fill(img.begin() + HLL_BYTE_ARR_START, img.end(), static_cast<uint8_t>(value));
+    const double kxq = std::ldexp(16.0, -value);
+    const double kxq0 = value < 32 ? kxq : 0;
+    const double kxq1 = value < 32 ? 0 : kxq;
+    std::memcpy(img.data() + KXQ0_DOUBLE, &kxq0, sizeof(kxq0));
+    std::memcpy(img.data() + KXQ1_DOUBLE, &kxq1, sizeof(kxq1));
+    const auto sk = hll_sketch::deserialize(img.data(), img.size());
+
+    // merging a sketch with itself rebuilds KxQ and doesn't change any register
+    hll_union u(4);
+    u.update(sk); u.update(sk);
+    const auto result = u.get_result(HLL_8);
+    const auto result_img = result.serialize_updatable();
+    REQUIRE(double_at(result_img, KXQ0_DOUBLE) == kxq0);
+    REQUIRE(double_at(result_img, KXQ1_DOUBLE) == kxq1);
+    REQUIRE(std::isfinite(result.get_estimate()));
+    REQUIRE(result.get_estimate() == sk.get_composite_estimate());
+  }
 }
 
 TEST_CASE("hll kxq rebuild: relative error constants are full precision", "[hll_kxq]") {
