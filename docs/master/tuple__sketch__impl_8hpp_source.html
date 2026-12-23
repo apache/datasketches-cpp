@@ -173,9 +173,9 @@ $(function() {
 <div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>  os &lt;&lt; <span class="stringliteral">&quot;   estimation mode?     : &quot;</span> &lt;&lt; (<a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#ae95a04b1d7dccb3d9b3f3c3d087aa8e6">is_estimation_mode</a>() ? <span class="stringliteral">&quot;true&quot;</span> : <span class="stringliteral">&quot;false&quot;</span>) &lt;&lt; std::endl;</div>
 <div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>  os &lt;&lt; <span class="stringliteral">&quot;   theta (fraction)     : &quot;</span> &lt;&lt; <a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#aa784d7f8ac02e9c4e26e7fe9f177a7aa">get_theta</a>() &lt;&lt; std::endl;</div>
 <div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>  os &lt;&lt; <span class="stringliteral">&quot;   theta (raw 64-bit)   : &quot;</span> &lt;&lt; <a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#aef2e47ecd9c33fc2a6a9e905a2a0516a">get_theta64</a>() &lt;&lt; std::endl;</div>
-<div class="foldopen" id="foldopen00081" data-start="{" data-end="}">
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a2afb71f2ef2d82290be4c8eafc08f2a2">   81</a></span>  os &lt;&lt; <span class="stringliteral">&quot;   estimate             : &quot;</span> &lt;&lt; this-&gt;<a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#a2afb71f2ef2d82290be4c8eafc08f2a2">get_estimate</a>() &lt;&lt; std::endl;</div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>  os &lt;&lt; <span class="stringliteral">&quot;   lower bound 95% conf : &quot;</span> &lt;&lt; this-&gt;<a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#a5019c0a76c448aa70679ec9009c9c096">get_lower_bound</a>(2) &lt;&lt; std::endl;</div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>  os &lt;&lt; <span class="stringliteral">&quot;   estimate             : &quot;</span> &lt;&lt; this-&gt;<a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#a2afb71f2ef2d82290be4c8eafc08f2a2">get_estimate</a>() &lt;&lt; std::endl;</div>
+<div class="foldopen" id="foldopen00082" data-start="{" data-end="}">
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a2afb71f2ef2d82290be4c8eafc08f2a2">   82</a></span>  os &lt;&lt; <span class="stringliteral">&quot;   lower bound 95% conf : &quot;</span> &lt;&lt; this-&gt;<a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#a5019c0a76c448aa70679ec9009c9c096">get_lower_bound</a>(2) &lt;&lt; std::endl;</div>
 <div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>  os &lt;&lt; <span class="stringliteral">&quot;   upper bound 95% conf : &quot;</span> &lt;&lt; this-&gt;<a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#a0526cde38fc4f1bc32839293567c8717">get_upper_bound</a>(2) &lt;&lt; std::endl;</div>
 <div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span>  print_specifics(os);</div>
 <div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>  os &lt;&lt; <span class="stringliteral">&quot;### End sketch summary&quot;</span> &lt;&lt; std::endl;</div>
@@ -185,9 +185,9 @@ $(function() {
 <div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>      os &lt;&lt; it.first &lt;&lt; <span class="stringliteral">&quot;: &quot;</span> &lt;&lt; it.second &lt;&lt; std::endl;</div>
 <div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>    }</div>
 <div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>    os &lt;&lt; <span class="stringliteral">&quot;### End retained entries&quot;</span> &lt;&lt; std::endl;</div>
-<div class="foldopen" id="foldopen00092" data-start="{" data-end="}">
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a5019c0a76c448aa70679ec9009c9c096">   92</a></span>  }</div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>  <span class="keywordflow">return</span> string&lt;A&gt;(os.str().c_str(), get_allocator());</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>  }</div>
+<div class="foldopen" id="foldopen00093" data-start="{" data-end="}">
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a5019c0a76c448aa70679ec9009c9c096">   93</a></span>  <span class="keywordflow">return</span> string&lt;A&gt;(os.str().c_str(), <a class="code hl_function" href="classdatasketches_1_1tuple__sketch.html#ae99d253473075b7c10569d4565d7ee90">get_allocator</a>());</div>
 <div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>}</div>
 <div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span> </div>
 <div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span><span class="comment">// update sketch</span></div>
@@ -211,9 +211,9 @@ $(function() {
 <div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>  <span class="keywordflow">return</span> map_.is_empty_;</div>
 <div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>}</div>
 </div>
-<div class="foldopen" id="foldopen00113" data-start="{" data-end="}">
-<div class="line"><a id="l00113" name="l00113"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a0526cde38fc4f1bc32839293567c8717">  113</a></span> </div>
-<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span> </div>
+<div class="foldopen" id="foldopen00114" data-start="{" data-end="}">
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a0526cde38fc4f1bc32839293567c8717">  114</a></span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="foldopen" id="foldopen00115" data-start="{" data-end="}">
 <div class="line"><a id="l00115" name="l00115"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">  115</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">update_tuple_sketch&lt;S, U, P, A&gt;::is_ordered</a>()<span class="keyword"> const </span>{</div>
 <div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>  <span class="keywordflow">return</span> map_.num_entries_ &gt; 1 ? false : <span class="keyword">true</span>;;</div>
@@ -233,17 +233,17 @@ $(function() {
 <div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span>  <span class="keywordflow">return</span> map_.num_entries_;</div>
 <div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span>}</div>
 </div>
-<div class="foldopen" id="foldopen00128" data-start="{" data-end="}">
-<div class="line"><a id="l00128" name="l00128"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#ae95a04b1d7dccb3d9b3f3c3d087aa8e6">  128</a></span> </div>
-<div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span> </div>
+<div class="foldopen" id="foldopen00129" data-start="{" data-end="}">
+<div class="line"><a id="l00129" name="l00129"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#ae95a04b1d7dccb3d9b3f3c3d087aa8e6">  129</a></span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="foldopen" id="foldopen00130" data-start="{" data-end="}">
 <div class="line"><a id="l00130" name="l00130"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">  130</a></span>uint16_t <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">update_tuple_sketch&lt;S, U, P, A&gt;::get_seed_hash</a>()<span class="keyword"> const </span>{</div>
 <div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span>  <span class="keywordflow">return</span> compute_seed_hash(map_.seed_);</div>
 <div class="line"><a id="l00132" name="l00132"></a><span class="lineno">  132</span>}</div>
 </div>
-<div class="foldopen" id="foldopen00133" data-start="{" data-end="}">
-<div class="line"><a id="l00133" name="l00133"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#aa784d7f8ac02e9c4e26e7fe9f177a7aa">  133</a></span> </div>
-<div class="line"><a id="l00134" name="l00134"></a><span class="lineno">  134</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00133" name="l00133"></a><span class="lineno">  133</span> </div>
+<div class="foldopen" id="foldopen00134" data-start="{" data-end="}">
+<div class="line"><a id="l00134" name="l00134"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#aa784d7f8ac02e9c4e26e7fe9f177a7aa">  134</a></span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="foldopen" id="foldopen00135" data-start="{" data-end="}">
 <div class="line"><a id="l00135" name="l00135"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a8f8b2691781d682411a6de23996a8be2">  135</a></span>uint8_t <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a8f8b2691781d682411a6de23996a8be2">update_tuple_sketch&lt;S, U, P, A&gt;::get_lg_k</a>()<span class="keyword"> const </span>{</div>
 <div class="line"><a id="l00136" name="l00136"></a><span class="lineno">  136</span>  <span class="keywordflow">return</span> map_.lg_nom_size_;</div>
@@ -273,9 +273,9 @@ $(function() {
 <div class="line"><a id="l00157" name="l00157"></a><span class="lineno">  157</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> UU&gt;</div>
 <div class="line"><a id="l00158" name="l00158"></a><span class="lineno">  158</span><span class="keywordtype">void</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a9040689a2df4e2819fb64690667eaca5">update_tuple_sketch&lt;S, U, P, A&gt;::update</a>(uint32_t key, UU&amp;&amp; value) {</div>
 <div class="line"><a id="l00159" name="l00159"></a><span class="lineno">  159</span>  update(<span class="keyword">static_cast&lt;</span>int32_t<span class="keyword">&gt;</span>(key), std::forward&lt;UU&gt;(value));</div>
-<div class="foldopen" id="foldopen00160" data-start="{" data-end="}">
-<div class="line"><a id="l00160" name="l00160"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a60a5fe73c86554c313705666f8fb227a">  160</a></span>}</div>
-<div class="line"><a id="l00161" name="l00161"></a><span class="lineno">  161</span> </div>
+<div class="line"><a id="l00160" name="l00160"></a><span class="lineno">  160</span>}</div>
+<div class="foldopen" id="foldopen00161" data-start="{" data-end="}">
+<div class="line"><a id="l00161" name="l00161"></a><span class="lineno"><a class="line" href="classdatasketches_1_1tuple__sketch.html#a60a5fe73c86554c313705666f8fb227a">  161</a></span> </div>
 <div class="line"><a id="l00162" name="l00162"></a><span class="lineno">  162</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="line"><a id="l00163" name="l00163"></a><span class="lineno">  163</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> UU&gt;</div>
 <div class="line"><a id="l00164" name="l00164"></a><span class="lineno">  164</span><span class="keywordtype">void</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a9040689a2df4e2819fb64690667eaca5">update_tuple_sketch&lt;S, U, P, A&gt;::update</a>(int32_t key, UU&amp;&amp; value) {</div>
@@ -360,40 +360,41 @@ $(function() {
 <div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span>}</div>
 <div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span> </div>
 <div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
-<div class="foldopen" id="foldopen00242" data-start="{" data-end="}">
-<div class="line"><a id="l00242" name="l00242"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a9d85cf47c4ecd0580ec623c42006dd1b">  242</a></span><span class="keyword">auto</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a876b60564ad601d92339187b91866394">update_tuple_sketch&lt;S, U, P, A&gt;::end</a>() -&gt; iterator {</div>
-<div class="foldopen" id="foldopen00243" data-start="{" data-end="}">
-<div class="line"><a id="l00243" name="l00243"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">  243</a></span>  <span class="keywordflow">return</span> iterator(<span class="keyword">nullptr</span>, 0, 1 &lt;&lt; map_.lg_cur_size_);</div>
-<div class="foldopen" id="foldopen00244" data-start="{" data-end="}">
-<div class="line"><a id="l00244" name="l00244"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">  244</a></span>}</div>
-<div class="foldopen" id="foldopen00245" data-start="{" data-end="}">
-<div class="line"><a id="l00245" name="l00245"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a2b072fe55377eb51a6ee477827fc3b95">  245</a></span> </div>
-<div class="foldopen" id="foldopen00246" data-start="{" data-end="}">
-<div class="line"><a id="l00246" name="l00246"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a31fa76458d81a17dbebfcb828e531f14">  246</a></span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
-<div class="foldopen" id="foldopen00247" data-start="{" data-end="}">
-<div class="line"><a id="l00247" name="l00247"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">  247</a></span><span class="keyword">auto</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a50ecf97008068a253fbe8e484c4b73cc">update_tuple_sketch&lt;S, U, P, A&gt;::begin</a>() const -&gt; const_iterator {</div>
+<div class="line"><a id="l00242" name="l00242"></a><span class="lineno">  242</span><span class="keyword">auto</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a876b60564ad601d92339187b91866394">update_tuple_sketch&lt;S, U, P, A&gt;::end</a>() -&gt; iterator {</div>
+<div class="line"><a id="l00243" name="l00243"></a><span class="lineno">  243</span>  <span class="keywordflow">return</span> iterator(<span class="keyword">nullptr</span>, 0, 1 &lt;&lt; map_.lg_cur_size_);</div>
+<div class="line"><a id="l00244" name="l00244"></a><span class="lineno">  244</span>}</div>
+<div class="line"><a id="l00245" name="l00245"></a><span class="lineno">  245</span> </div>
+<div class="line"><a id="l00246" name="l00246"></a><span class="lineno">  246</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00247" name="l00247"></a><span class="lineno">  247</span><span class="keyword">auto</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a50ecf97008068a253fbe8e484c4b73cc">update_tuple_sketch&lt;S, U, P, A&gt;::begin</a>() const -&gt; const_iterator {</div>
 <div class="line"><a id="l00248" name="l00248"></a><span class="lineno">  248</span>  <span class="keywordflow">return</span> const_iterator(map_.entries_, 1 &lt;&lt; map_.lg_cur_size_, 0);</div>
 <div class="line"><a id="l00249" name="l00249"></a><span class="lineno">  249</span>}</div>
 <div class="line"><a id="l00250" name="l00250"></a><span class="lineno">  250</span> </div>
-<div class="line"><a id="l00251" name="l00251"></a><span class="lineno">  251</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
+<div class="foldopen" id="foldopen00251" data-start="{" data-end="}">
+<div class="line"><a id="l00251" name="l00251"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a9d85cf47c4ecd0580ec623c42006dd1b">  251</a></span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="foldopen" id="foldopen00252" data-start="{" data-end="}">
-<div class="line"><a id="l00252" name="l00252"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a8f8b2691781d682411a6de23996a8be2">  252</a></span><span class="keyword">auto</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a876b60564ad601d92339187b91866394">update_tuple_sketch&lt;S, U, P, A&gt;::end</a>() const -&gt; const_iterator {</div>
-<div class="line"><a id="l00253" name="l00253"></a><span class="lineno">  253</span>  <span class="keywordflow">return</span> const_iterator(<span class="keyword">nullptr</span>, 0, 1 &lt;&lt; map_.lg_cur_size_);</div>
-<div class="line"><a id="l00254" name="l00254"></a><span class="lineno">  254</span>}</div>
-<div class="line"><a id="l00255" name="l00255"></a><span class="lineno">  255</span> </div>
-<div class="line"><a id="l00256" name="l00256"></a><span class="lineno">  256</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00252" name="l00252"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">  252</a></span><span class="keyword">auto</span> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a876b60564ad601d92339187b91866394">update_tuple_sketch&lt;S, U, P, A&gt;::end</a>() const -&gt; const_iterator {</div>
+<div class="foldopen" id="foldopen00253" data-start="{" data-end="}">
+<div class="line"><a id="l00253" name="l00253"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">  253</a></span>  <span class="keywordflow">return</span> const_iterator(<span class="keyword">nullptr</span>, 0, 1 &lt;&lt; map_.lg_cur_size_);</div>
+<div class="foldopen" id="foldopen00254" data-start="{" data-end="}">
+<div class="line"><a id="l00254" name="l00254"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a2b072fe55377eb51a6ee477827fc3b95">  254</a></span>}</div>
+<div class="foldopen" id="foldopen00255" data-start="{" data-end="}">
+<div class="line"><a id="l00255" name="l00255"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a31fa76458d81a17dbebfcb828e531f14">  255</a></span> </div>
+<div class="foldopen" id="foldopen00256" data-start="{" data-end="}">
+<div class="line"><a id="l00256" name="l00256"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">  256</a></span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="foldopen" id="foldopen00257" data-start="{" data-end="}">
 <div class="line"><a id="l00257" name="l00257"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a8adfe3908612dc77d3708cecddb65515">  257</a></span><a class="code hl_class" href="classdatasketches_1_1compact__tuple__sketch.html">compact_tuple_sketch&lt;S, A&gt;</a> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a8adfe3908612dc77d3708cecddb65515">update_tuple_sketch&lt;S, U, P, A&gt;::compact</a>(<span class="keywordtype">bool</span> ordered)<span class="keyword"> const </span>{</div>
 <div class="line"><a id="l00258" name="l00258"></a><span class="lineno">  258</span>  <span class="keywordflow">return</span> <a class="code hl_class" href="classdatasketches_1_1compact__tuple__sketch.html">compact_tuple_sketch&lt;S, A&gt;</a>(*<span class="keyword">this</span>, ordered);</div>
 <div class="line"><a id="l00259" name="l00259"></a><span class="lineno">  259</span>}</div>
 </div>
 <div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span> </div>
-<div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
+<div class="foldopen" id="foldopen00261" data-start="{" data-end="}">
+<div class="line"><a id="l00261" name="l00261"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a8f8b2691781d682411a6de23996a8be2">  261</a></span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="line"><a id="l00262" name="l00262"></a><span class="lineno">  262</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> Predicate&gt;</div>
 <div class="line"><a id="l00263" name="l00263"></a><span class="lineno">  263</span><a class="code hl_class" href="classdatasketches_1_1compact__tuple__sketch.html">compact_tuple_sketch&lt;S, A&gt;</a> <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a2530819bf71653396d5e76c5fc856165">update_tuple_sketch&lt;S, U, P, A&gt;::filter</a>(<span class="keyword">const</span> Predicate&amp; predicate)<span class="keyword"> const </span>{</div>
 <div class="line"><a id="l00264" name="l00264"></a><span class="lineno">  264</span>  <span class="keywordflow">return</span> <a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a45b4c825a3545299d8bfeeadc70708c3">compact_tuple_sketch&lt;S, A&gt;::filter</a>(*<span class="keyword">this</span>, predicate);</div>
 <div class="line"><a id="l00265" name="l00265"></a><span class="lineno">  265</span>}</div>
-<div class="line"><a id="l00266" name="l00266"></a><span class="lineno">  266</span> </div>
+<div class="foldopen" id="foldopen00266" data-start="{" data-end="}">
+<div class="line"><a id="l00266" name="l00266"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a36c928e86272441d56f794cc596fd598">  266</a></span> </div>
 <div class="line"><a id="l00267" name="l00267"></a><span class="lineno">  267</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> U, <span class="keyword">typename</span> P, <span class="keyword">typename</span> A&gt;</div>
 <div class="line"><a id="l00268" name="l00268"></a><span class="lineno">  268</span><span class="keywordtype">void</span> update_tuple_sketch&lt;S, U, P, A&gt;::print_specifics(std::ostringstream&amp; os)<span class="keyword"> const </span>{</div>
 <div class="line"><a id="l00269" name="l00269"></a><span class="lineno">  269</span>  os &lt;&lt; <span class="stringliteral">&quot;   lg nominal size      : &quot;</span> &lt;&lt; (int) map_.lg_nom_size_ &lt;&lt; std::endl;</div>
@@ -555,31 +556,31 @@ $(function() {
 <div class="line"><a id="l00408" name="l00408"></a><span class="lineno">  408</span>  <span class="keyword">const</span> uint8_t type = SKETCH_TYPE;</div>
 <div class="line"><a id="l00409" name="l00409"></a><span class="lineno">  409</span>  write(os, type);</div>
 <div class="line"><a id="l00410" name="l00410"></a><span class="lineno">  410</span>  <span class="keyword">const</span> uint8_t unused8 = 0;</div>
-<div class="foldopen" id="foldopen00411" data-start="{" data-end="}">
-<div class="line"><a id="l00411" name="l00411"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a268ae12a22c9f97b84833e4c39fb2278">  411</a></span>  write(os, unused8);</div>
+<div class="line"><a id="l00411" name="l00411"></a><span class="lineno">  411</span>  write(os, unused8);</div>
 <div class="line"><a id="l00412" name="l00412"></a><span class="lineno">  412</span>  <span class="keyword">const</span> uint8_t flags_byte(</div>
 <div class="line"><a id="l00413" name="l00413"></a><span class="lineno">  413</span>    (1 &lt;&lt; flags::IS_COMPACT) |</div>
 <div class="line"><a id="l00414" name="l00414"></a><span class="lineno">  414</span>    (1 &lt;&lt; flags::IS_READ_ONLY) |</div>
-<div class="line"><a id="l00415" name="l00415"></a><span class="lineno">  415</span>    (this-&gt;<a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">is_empty</a>() ? 1 &lt;&lt; flags::IS_EMPTY : 0) |</div>
-<div class="foldopen" id="foldopen00416" data-start="{" data-end="}">
-<div class="line"><a id="l00416" name="l00416"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#ad20897c5c8bd47f5d4005989bead0e55">  416</a></span>    (this-&gt;<a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">is_ordered</a>() ? 1 &lt;&lt; flags::IS_ORDERED : 0)</div>
+<div class="line"><a id="l00415" name="l00415"></a><span class="lineno">  415</span>    (this-&gt;<a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">is_empty</a>() ? 1 &lt;&lt; flags::IS_EMPTY : 0) |</div>
+<div class="line"><a id="l00416" name="l00416"></a><span class="lineno">  416</span>    (this-&gt;<a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">is_ordered</a>() ? 1 &lt;&lt; flags::IS_ORDERED : 0)</div>
 <div class="line"><a id="l00417" name="l00417"></a><span class="lineno">  417</span>  );</div>
 <div class="line"><a id="l00418" name="l00418"></a><span class="lineno">  418</span>  write(os, flags_byte);</div>
-<div class="line"><a id="l00419" name="l00419"></a><span class="lineno">  419</span>  <span class="keyword">const</span> uint16_t seed_hash = <a class="code hl_function" href="classdatasketches_1_1update__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">get_seed_hash</a>();</div>
-<div class="line"><a id="l00420" name="l00420"></a><span class="lineno">  420</span>  write(os, seed_hash);</div>
+<div class="line"><a id="l00419" name="l00419"></a><span class="lineno">  419</span>  <span class="keyword">const</span> uint16_t seed_hash = <a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">get_seed_hash</a>();</div>
+<div class="foldopen" id="foldopen00420" data-start="{" data-end="}">
+<div class="line"><a id="l00420" name="l00420"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a268ae12a22c9f97b84833e4c39fb2278">  420</a></span>  write(os, seed_hash);</div>
 <div class="line"><a id="l00421" name="l00421"></a><span class="lineno">  421</span>  <span class="keywordflow">if</span> (preamble_longs &gt; 1) {</div>
 <div class="line"><a id="l00422" name="l00422"></a><span class="lineno">  422</span>    <span class="keyword">const</span> uint32_t num_entries = <span class="keyword">static_cast&lt;</span>uint32_t<span class="keyword">&gt;</span>(entries_.size());</div>
-<div class="foldopen" id="foldopen00423" data-start="{" data-end="}">
-<div class="line"><a id="l00423" name="l00423"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a8adfe3908612dc77d3708cecddb65515">  423</a></span>    write(os, num_entries);</div>
+<div class="line"><a id="l00423" name="l00423"></a><span class="lineno">  423</span>    write(os, num_entries);</div>
 <div class="line"><a id="l00424" name="l00424"></a><span class="lineno">  424</span>    <span class="keyword">const</span> uint32_t unused32 = 0;</div>
-<div class="line"><a id="l00425" name="l00425"></a><span class="lineno">  425</span>    write(os, unused32);</div>
+<div class="foldopen" id="foldopen00425" data-start="{" data-end="}">
+<div class="line"><a id="l00425" name="l00425"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#ad20897c5c8bd47f5d4005989bead0e55">  425</a></span>    write(os, unused32);</div>
 <div class="line"><a id="l00426" name="l00426"></a><span class="lineno">  426</span>  }</div>
 <div class="line"><a id="l00427" name="l00427"></a><span class="lineno">  427</span>  <span class="keywordflow">if</span> (this-&gt;is_estimation_mode()) {</div>
 <div class="line"><a id="l00428" name="l00428"></a><span class="lineno">  428</span>    write(os, this-&gt;theta_);</div>
 <div class="line"><a id="l00429" name="l00429"></a><span class="lineno">  429</span>  }</div>
 <div class="line"><a id="l00430" name="l00430"></a><span class="lineno">  430</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span>&amp; it: entries_) {</div>
 <div class="line"><a id="l00431" name="l00431"></a><span class="lineno">  431</span>    write(os, it.first);</div>
-<div class="line"><a id="l00432" name="l00432"></a><span class="lineno">  432</span>    sd.serialize(os, &amp;it.second, 1);</div>
+<div class="foldopen" id="foldopen00432" data-start="{" data-end="}">
+<div class="line"><a id="l00432" name="l00432"></a><span class="lineno"><a class="line" href="classdatasketches_1_1update__tuple__sketch.html#a8adfe3908612dc77d3708cecddb65515">  432</a></span>    sd.serialize(os, &amp;it.second, 1);</div>
 <div class="line"><a id="l00433" name="l00433"></a><span class="lineno">  433</span>  }</div>
 <div class="line"><a id="l00434" name="l00434"></a><span class="lineno">  434</span>}</div>
 <div class="line"><a id="l00435" name="l00435"></a><span class="lineno">  435</span> </div>
@@ -635,8 +636,7 @@ $(function() {
 <div class="line"><a id="l00485" name="l00485"></a><span class="lineno">  485</span>  <span class="keywordflow">if</span> (!is_empty &amp;&amp; (preamble_longs == 2 || preamble_longs == 3)) <span class="keywordflow">return</span> <span class="keyword">static_cast&lt;</span><span class="keywordtype">size_t</span><span class="keyword">&gt;</span>(preamble_longs) &lt;&lt; 3;</div>
 <div class="line"><a id="l00486" name="l00486"></a><span class="lineno">  486</span>  <span class="keywordflow">return</span> <span class="keyword">sizeof</span>(uint64_t);</div>
 <div class="line"><a id="l00487" name="l00487"></a><span class="lineno">  487</span>}</div>
-<div class="foldopen" id="foldopen00488" data-start="{" data-end="}">
-<div class="line"><a id="l00488" name="l00488"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a919843136e9bb921acd40bfea4ed5aef">  488</a></span> </div>
+<div class="line"><a id="l00488" name="l00488"></a><span class="lineno">  488</span> </div>
 <div class="line"><a id="l00489" name="l00489"></a><span class="lineno">  489</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> A&gt;</div>
 <div class="line"><a id="l00490" name="l00490"></a><span class="lineno">  490</span><span class="keyword">auto</span> compact_tuple_sketch&lt;S, A&gt;::parse_header(<span class="keyword">const</span> <span class="keywordtype">char</span>* ptr, <span class="keywordtype">size_t</span> size, uint64_t seed) -&gt; header_data {</div>
 <div class="line"><a id="l00491" name="l00491"></a><span class="lineno">  491</span>  ensure_minimum_memory(size, 8);</div>
@@ -645,7 +645,8 @@ $(function() {
 <div class="line"><a id="l00494" name="l00494"></a><span class="lineno">  494</span>  ptr += copy_from_mem(ptr, preamble_longs);</div>
 <div class="line"><a id="l00495" name="l00495"></a><span class="lineno">  495</span>  uint8_t serial_version;</div>
 <div class="line"><a id="l00496" name="l00496"></a><span class="lineno">  496</span>  ptr += copy_from_mem(ptr, serial_version);</div>
-<div class="line"><a id="l00497" name="l00497"></a><span class="lineno">  497</span>  uint8_t family;</div>
+<div class="foldopen" id="foldopen00497" data-start="{" data-end="}">
+<div class="line"><a id="l00497" name="l00497"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a919843136e9bb921acd40bfea4ed5aef">  497</a></span>  uint8_t family;</div>
 <div class="line"><a id="l00498" name="l00498"></a><span class="lineno">  498</span>  ptr += copy_from_mem(ptr, family);</div>
 <div class="line"><a id="l00499" name="l00499"></a><span class="lineno">  499</span>  uint8_t type;</div>
 <div class="line"><a id="l00500" name="l00500"></a><span class="lineno">  500</span>  ptr += copy_from_mem(ptr, type);</div>
@@ -663,9 +664,9 @@ $(function() {
 <div class="line"><a id="l00512" name="l00512"></a><span class="lineno">  512</span>    <span class="keywordflow">throw</span> std::invalid_argument(<span class="stringliteral">&quot;sketch type mismatch: expected &quot;</span> + std::to_string(SKETCH_TYPE) + <span class="stringliteral">&quot; or &quot;</span></div>
 <div class="line"><a id="l00513" name="l00513"></a><span class="lineno">  513</span>        + std::to_string(SKETCH_TYPE_LEGACY) + <span class="stringliteral">&quot;, actual &quot;</span> + std::to_string(type));</div>
 <div class="line"><a id="l00514" name="l00514"></a><span class="lineno">  514</span>  }</div>
-<div class="line"><a id="l00515" name="l00515"></a><span class="lineno">  515</span>  <span class="keyword">const</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">is_empty</a> = flags_byte &amp; (1 &lt;&lt; flags::IS_EMPTY);</div>
-<div class="line"><a id="l00516" name="l00516"></a><span class="lineno">  516</span>  <span class="keywordflow">if</span> (!<a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">is_empty</a>) checker&lt;true&gt;::check_seed_hash(seed_hash, compute_seed_hash(seed));</div>
-<div class="line"><a id="l00517" name="l00517"></a><span class="lineno">  517</span>  <span class="keywordflow">if</span> (<a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">is_empty</a> &amp;&amp; serial_version == SERIAL_VERSION) {</div>
+<div class="line"><a id="l00515" name="l00515"></a><span class="lineno">  515</span>  <span class="keyword">const</span> <span class="keywordtype">bool</span> is_empty = flags_byte &amp; (1 &lt;&lt; flags::IS_EMPTY);</div>
+<div class="line"><a id="l00516" name="l00516"></a><span class="lineno">  516</span>  <span class="keywordflow">if</span> (!is_empty) checker&lt;true&gt;::check_seed_hash(seed_hash, compute_seed_hash(seed));</div>
+<div class="line"><a id="l00517" name="l00517"></a><span class="lineno">  517</span>  <span class="keywordflow">if</span> (is_empty &amp;&amp; serial_version == SERIAL_VERSION) {</div>
 <div class="line"><a id="l00518" name="l00518"></a><span class="lineno">  518</span>    uint64_t pre0;</div>
 <div class="line"><a id="l00519" name="l00519"></a><span class="lineno">  519</span>    copy_from_mem(base, pre0);</div>
 <div class="line"><a id="l00520" name="l00520"></a><span class="lineno">  520</span>    check_empty_v3(pre0);</div>
@@ -673,34 +674,34 @@ $(function() {
 <div class="line"><a id="l00522" name="l00522"></a><span class="lineno">  522</span> </div>
 <div class="line"><a id="l00523" name="l00523"></a><span class="lineno">  523</span>  uint64_t theta = <a class="code hl_variable" href="namespacedatasketches_1_1theta__constants.html#ae3243c6bd90c8d8577c32b86100d97ad">theta_constants::MAX_THETA</a>;</div>
 <div class="line"><a id="l00524" name="l00524"></a><span class="lineno">  524</span>  uint32_t num_entries = 0;</div>
-<div class="line"><a id="l00525" name="l00525"></a><span class="lineno">  525</span>  <span class="keywordflow">if</span> (!<a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">is_empty</a>) {</div>
-<div class="foldopen" id="foldopen00526" data-start="{" data-end="}">
-<div class="line"><a id="l00526" name="l00526"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a9d85cf47c4ecd0580ec623c42006dd1b">  526</a></span>    <span class="keywordflow">if</span> (preamble_longs == 1) {</div>
-<div class="foldopen" id="foldopen00527" data-start="{" data-end="}">
-<div class="line"><a id="l00527" name="l00527"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">  527</a></span>      num_entries = 1;</div>
-<div class="foldopen" id="foldopen00528" data-start="{" data-end="}">
-<div class="line"><a id="l00528" name="l00528"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">  528</a></span>    } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (preamble_longs == 2 || preamble_longs == 3) {</div>
-<div class="foldopen" id="foldopen00529" data-start="{" data-end="}">
-<div class="line"><a id="l00529" name="l00529"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a2b072fe55377eb51a6ee477827fc3b95">  529</a></span>      ensure_minimum_memory(size, <span class="keyword">static_cast&lt;</span><span class="keywordtype">size_t</span><span class="keyword">&gt;</span>(preamble_longs) &lt;&lt; 3);</div>
-<div class="foldopen" id="foldopen00530" data-start="{" data-end="}">
-<div class="line"><a id="l00530" name="l00530"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a31fa76458d81a17dbebfcb828e531f14">  530</a></span>      ptr += copy_from_mem(ptr, num_entries);</div>
-<div class="foldopen" id="foldopen00531" data-start="{" data-end="}">
-<div class="line"><a id="l00531" name="l00531"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">  531</a></span>      ptr += <span class="keyword">sizeof</span>(uint32_t); <span class="comment">// unused</span></div>
+<div class="line"><a id="l00525" name="l00525"></a><span class="lineno">  525</span>  <span class="keywordflow">if</span> (!is_empty) {</div>
+<div class="line"><a id="l00526" name="l00526"></a><span class="lineno">  526</span>    <span class="keywordflow">if</span> (preamble_longs == 1) {</div>
+<div class="line"><a id="l00527" name="l00527"></a><span class="lineno">  527</span>      num_entries = 1;</div>
+<div class="line"><a id="l00528" name="l00528"></a><span class="lineno">  528</span>    } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (preamble_longs == 2 || preamble_longs == 3) {</div>
+<div class="line"><a id="l00529" name="l00529"></a><span class="lineno">  529</span>      ensure_minimum_memory(size, <span class="keyword">static_cast&lt;</span><span class="keywordtype">size_t</span><span class="keyword">&gt;</span>(preamble_longs) &lt;&lt; 3);</div>
+<div class="line"><a id="l00530" name="l00530"></a><span class="lineno">  530</span>      ptr += copy_from_mem(ptr, num_entries);</div>
+<div class="line"><a id="l00531" name="l00531"></a><span class="lineno">  531</span>      ptr += <span class="keyword">sizeof</span>(uint32_t); <span class="comment">// unused</span></div>
 <div class="line"><a id="l00532" name="l00532"></a><span class="lineno">  532</span>      <span class="keywordflow">if</span> (preamble_longs == 3) {</div>
 <div class="line"><a id="l00533" name="l00533"></a><span class="lineno">  533</span>        ptr += copy_from_mem(ptr, theta);</div>
 <div class="line"><a id="l00534" name="l00534"></a><span class="lineno">  534</span>      }</div>
-<div class="line"><a id="l00535" name="l00535"></a><span class="lineno">  535</span>    } <span class="keywordflow">else</span> {</div>
-<div class="line"><a id="l00536" name="l00536"></a><span class="lineno">  536</span>      <span class="keywordflow">throw</span> std::invalid_argument(<span class="stringliteral">&quot;Possible corruption: non-empty sketch with &quot;</span> + std::to_string(preamble_longs)</div>
-<div class="line"><a id="l00537" name="l00537"></a><span class="lineno">  537</span>          + <span class="stringliteral">&quot; preamble longs, expected 1, 2 or 3&quot;</span>);</div>
-<div class="line"><a id="l00538" name="l00538"></a><span class="lineno">  538</span>    }</div>
-<div class="line"><a id="l00539" name="l00539"></a><span class="lineno">  539</span>  }</div>
-<div class="line"><a id="l00540" name="l00540"></a><span class="lineno">  540</span>  <span class="keyword">const</span> <span class="keywordtype">bool</span> is_ordered = flags_byte &amp; (1 &lt;&lt; flags::IS_ORDERED);</div>
-<div class="line"><a id="l00541" name="l00541"></a><span class="lineno">  541</span>  <span class="keywordflow">return</span> {is_empty, is_ordered, seed_hash, num_entries, theta};</div>
+<div class="foldopen" id="foldopen00535" data-start="{" data-end="}">
+<div class="line"><a id="l00535" name="l00535"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a9d85cf47c4ecd0580ec623c42006dd1b">  535</a></span>    } <span class="keywordflow">else</span> {</div>
+<div class="foldopen" id="foldopen00536" data-start="{" data-end="}">
+<div class="line"><a id="l00536" name="l00536"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">  536</a></span>      <span class="keywordflow">throw</span> std::invalid_argument(<span class="stringliteral">&quot;Possible corruption: non-empty sketch with &quot;</span> + std::to_string(preamble_longs)</div>
+<div class="foldopen" id="foldopen00537" data-start="{" data-end="}">
+<div class="line"><a id="l00537" name="l00537"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">  537</a></span>          + <span class="stringliteral">&quot; preamble longs, expected 1, 2 or 3&quot;</span>);</div>
+<div class="foldopen" id="foldopen00538" data-start="{" data-end="}">
+<div class="line"><a id="l00538" name="l00538"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a2b072fe55377eb51a6ee477827fc3b95">  538</a></span>    }</div>
+<div class="foldopen" id="foldopen00539" data-start="{" data-end="}">
+<div class="line"><a id="l00539" name="l00539"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a31fa76458d81a17dbebfcb828e531f14">  539</a></span>  }</div>
+<div class="foldopen" id="foldopen00540" data-start="{" data-end="}">
+<div class="line"><a id="l00540" name="l00540"></a><span class="lineno"><a class="line" href="classdatasketches_1_1compact__tuple__sketch.html#a6f69b50bc13da11d255d0e583e2376ba">  540</a></span>  <span class="keyword">const</span> <span class="keywordtype">bool</span> <a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">is_ordered</a> = flags_byte &amp; (1 &lt;&lt; flags::IS_ORDERED);</div>
+<div class="line"><a id="l00541" name="l00541"></a><span class="lineno">  541</span>  <span class="keywordflow">return</span> {<a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5a2b7a58dc85678d08752945ff655362">is_empty</a>, <a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#a5f5b393314c0c1819f79b73232a506e8">is_ordered</a>, seed_hash, num_entries, theta};</div>
 <div class="line"><a id="l00542" name="l00542"></a><span class="lineno">  542</span>}</div>
 <div class="line"><a id="l00543" name="l00543"></a><span class="lineno">  543</span> </div>
 <div class="line"><a id="l00544" name="l00544"></a><span class="lineno">  544</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> S, <span class="keyword">typename</span> A&gt;</div>
 <div class="line"><a id="l00545" name="l00545"></a><span class="lineno">  545</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> SerDe&gt;</div>
-<div class="line"><a id="l00546" name="l00546"></a><span class="lineno">  546</span><a class="code hl_class" href="classdatasketches_1_1compact__tuple__sketch.html">compact_tuple_sketch&lt;S, A&gt;</a> <a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#aa4654837acac56f89e5c083198374eda">compact_tuple_sketch&lt;S, A&gt;::deserialize</a>(std::istream&amp; is, uint64_t seed, <span class="keyword">const</span> SerDe&amp; sd, <span class="keyword">const</span> A&amp; allocator) {</div>
+<div class="line"><a id="l00546" name="l00546"></a><span class="lineno">  546</span>compact_tuple_sketch&lt;S, A&gt; <a class="code hl_function" href="classdatasketches_1_1compact__tuple__sketch.html#aa4654837acac56f89e5c083198374eda">compact_tuple_sketch&lt;S, A&gt;::deserialize</a>(std::istream&amp; is, uint64_t seed, <span class="keyword">const</span> SerDe&amp; sd, <span class="keyword">const</span> A&amp; allocator) {</div>
 <div class="line"><a id="l00547" name="l00547"></a><span class="lineno">  547</span>  <span class="comment">// Read the preamble, then decode it with the same parser as the bytes reader.</span></div>
 <div class="line"><a id="l00548" name="l00548"></a><span class="lineno">  548</span>  <span class="keywordtype">char</span> header[24];</div>
 <div class="line"><a id="l00549" name="l00549"></a><span class="lineno">  549</span>  read(is, header, 8);</div>
@@ -861,8 +862,9 @@ $(function() {
 </div>
 </div>
 </div>
+</div>
 <div class="ttc" id="aclassdatasketches_1_1base__theta__sketch__alloc_html_a9c71f891e4b0d3d3dc6a6f4b30ed9261"><div class="ttname"><a href="classdatasketches_1_1base__theta__sketch__alloc.html#a9c71f891e4b0d3d3dc6a6f4b30ed9261">datasketches::base_theta_sketch_alloc::get_num_retained</a></div><div class="ttdeci">virtual uint32_t get_num_retained() const =0</div></div>
-<div class="ttc" id="aclassdatasketches_1_1compact__tuple__sketch_html"><div class="ttname"><a href="classdatasketches_1_1compact__tuple__sketch.html">datasketches::compact_tuple_sketch</a></div><div class="ttdoc">Compact Tuple sketch.</div><div class="ttdef"><b>Definition</b> tuple_sketch.hpp:457</div></div>
+<div class="ttc" id="aclassdatasketches_1_1compact__tuple__sketch_html"><div class="ttname"><a href="classdatasketches_1_1compact__tuple__sketch.html">datasketches::compact_tuple_sketch</a></div><div class="ttdoc">Compact Tuple sketch.</div><div class="ttdef"><b>Definition</b> tuple_sketch.hpp:466</div></div>
 <div class="ttc" id="aclassdatasketches_1_1compact__tuple__sketch_html_a2b072fe55377eb51a6ee477827fc3b95"><div class="ttname"><a href="classdatasketches_1_1compact__tuple__sketch.html#a2b072fe55377eb51a6ee477827fc3b95">datasketches::compact_tuple_sketch::get_theta64</a></div><div class="ttdeci">virtual uint64_t get_theta64() const</div><div class="ttdef"><b>Definition</b> tuple_sketch_impl.hpp:339</div></div>
 <div class="ttc" id="aclassdatasketches_1_1compact__tuple__sketch_html_a31fa76458d81a17dbebfcb828e531f14"><div class="ttname"><a href="classdatasketches_1_1compact__tuple__sketch.html#a31fa76458d81a17dbebfcb828e531f14">datasketches::compact_tuple_sketch::get_num_retained</a></div><div class="ttdeci">virtual uint32_t get_num_retained() const</div><div class="ttdef"><b>Definition</b> tuple_sketch_impl.hpp:344</div></div>
 <div class="ttc" id="aclassdatasketches_1_1compact__tuple__sketch_html_a45b4c825a3545299d8bfeeadc70708c3"><div class="ttname"><a href="classdatasketches_1_1compact__tuple__sketch.html#a45b4c825a3545299d8bfeeadc70708c3">datasketches::compact_tuple_sketch::filter</a></div><div class="ttdeci">compact_tuple_sketch filter(const Predicate &amp;predicate) const</div><div class="ttdoc">Produces a Compact Tuple sketch from this sketch by applying a given predicate to each entry.</div></div>
@@ -890,6 +892,7 @@ $(function() {
 <div class="ttc" id="aclassdatasketches_1_1tuple__sketch_html_ab76bd6487f5a75a356083bfe163a7079"><div class="ttname"><a href="classdatasketches_1_1tuple__sketch.html#ab76bd6487f5a75a356083bfe163a7079">datasketches::tuple_sketch::get_seed_hash</a></div><div class="ttdeci">virtual uint16_t get_seed_hash() const =0</div></div>
 <div class="ttc" id="aclassdatasketches_1_1tuple__sketch_html_ad1d91335a83907ae2ef026786e12ba0c"><div class="ttname"><a href="classdatasketches_1_1tuple__sketch.html#ad1d91335a83907ae2ef026786e12ba0c">datasketches::tuple_sketch::begin</a></div><div class="ttdeci">virtual iterator begin()=0</div><div class="ttdoc">Iterator over entries in this sketch.</div></div>
 <div class="ttc" id="aclassdatasketches_1_1tuple__sketch_html_ae95a04b1d7dccb3d9b3f3c3d087aa8e6"><div class="ttname"><a href="classdatasketches_1_1tuple__sketch.html#ae95a04b1d7dccb3d9b3f3c3d087aa8e6">datasketches::tuple_sketch::is_estimation_mode</a></div><div class="ttdeci">bool is_estimation_mode() const</div><div class="ttdef"><b>Definition</b> tuple_sketch_impl.hpp:29</div></div>
+<div class="ttc" id="aclassdatasketches_1_1tuple__sketch_html_ae99d253473075b7c10569d4565d7ee90"><div class="ttname"><a href="classdatasketches_1_1tuple__sketch.html#ae99d253473075b7c10569d4565d7ee90">datasketches::tuple_sketch&lt; array_of_strings, std::allocator&lt; array_of_strings &gt; &gt;::get_allocator</a></div><div class="ttdeci">virtual std::allocator&lt; array_of_strings &gt; get_allocator() const=0</div></div>
 <div class="ttc" id="aclassdatasketches_1_1tuple__sketch_html_aef2e47ecd9c33fc2a6a9e905a2a0516a"><div class="ttname"><a href="classdatasketches_1_1tuple__sketch.html#aef2e47ecd9c33fc2a6a9e905a2a0516a">datasketches::tuple_sketch::get_theta64</a></div><div class="ttdeci">virtual uint64_t get_theta64() const =0</div></div>
 <div class="ttc" id="aclassdatasketches_1_1update__tuple__sketch_1_1builder_html_a4939c16cc8f9c221b2f796eda6db7a81"><div class="ttname"><a href="classdatasketches_1_1update__tuple__sketch_1_1builder.html#a4939c16cc8f9c221b2f796eda6db7a81">datasketches::update_tuple_sketch::builder::builder</a></div><div class="ttdeci">builder(const P &amp;policy=P(), const A &amp;allocator=A())</div><div class="ttdoc">Constructor Creates and instance of the builder with default parameters.</div><div class="ttdef"><b>Definition</b> tuple_sketch_impl.hpp:669</div></div>
 <div class="ttc" id="aclassdatasketches_1_1update__tuple__sketch_1_1builder_html_a5641adbacdefd99f6833e1c8de16be43"><div class="ttname"><a href="classdatasketches_1_1update__tuple__sketch_1_1builder.html#a5641adbacdefd99f6833e1c8de16be43">datasketches::update_tuple_sketch::builder::build</a></div><div class="ttdeci">update_tuple_sketch&lt; S, U, P, A &gt; build() const</div><div class="ttdoc">This is to create an instance of the sketch with predefined parameters.</div><div class="ttdef"><b>Definition</b> tuple_sketch_impl.hpp:673</div></div>
