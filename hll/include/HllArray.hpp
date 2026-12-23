@@ -23,6 +23,8 @@
 #include "HllSketchImpl.hpp"
 #include "HllUtil.hpp"
 
+#include <array>
+
 namespace datasketches {
 
 template<typename A>
@@ -95,11 +97,13 @@ class HllArray : public HllSketchImpl<A> {
     static void checkAuxCount(uint32_t auxCount, target_hll_type tgtHllType);
     static void checkHll4Aux(const Hll4Array<A>& sketch, uint8_t lgK, uint8_t curMin,
         const AuxHashMap<A>* auxHashMap, uint32_t auxCount);
-    // checks numAtCurMin of an image just read against its registers,
-    // or recomputes it, with curMin and KxQ, if the image asks for that
-    void checkNumAtCurMin(bool rebuild);
-    // the number of registers stored as zero; in HLL_4 these are the ones at curMin
-    uint32_t countZeroRegisters() const;
+    // checks numAtCurMin, KxQ and the HIP estimate of an image just read against its registers.
+    // If the image asks for a rebuild, curMin, numAtCurMin and KxQ are recomputed instead.
+    void checkEstimatorState(bool rebuild);
+    using register_counts = std::array<uint32_t, hll_constants::VAL_MASK_6 + 1>;
+    // counts how many registers have each value, and returns the number of registers
+    // stored as zero; in HLL_4 these are the ones at curMin
+    uint32_t countRegisterValues(register_counts& counts) const;
 
     virtual AuxHashMap<A>* getAuxHashMap() const;
 

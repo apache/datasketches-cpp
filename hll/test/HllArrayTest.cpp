@@ -20,13 +20,25 @@
 #include "hll.hpp"
 #include "HllUtil.hpp"
 
+#include <cmath>
 #include <cstring>
 #include <exception>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <catch2/catch.hpp>
 
 namespace datasketches {
+
+static double get_double(const hll_sketch::vector_bytes& image, size_t offset) {
+  double value;
+  std::memcpy(&value, image.data() + offset, sizeof(value));
+  return value;
+}
+
+static void set_double(hll_sketch::vector_bytes& image, size_t offset, double value) {
+  std::memcpy(image.data() + offset, &value, sizeof(value));
+}
 
 static void testComposite(uint8_t lgK, const target_hll_type tgtHllType, const int n) {
   hll_union u(lgK);
@@ -149,6 +161,8 @@ TEST_CASE("hll array: rejects an HLL_8 register above 63", "[hll_array]") {
     auto bytes = compact ? sk.serialize_compact() : sk.serialize_updatable();
     REQUIRE(hll_sketch::deserialize(bytes.data(), bytes.size()).get_estimate() == sk.get_estimate());
     // the registers are at the end of an HLL_8 image
+    const int last_value = bytes.back();
+    REQUIRE(last_value < 32);
     for (uint8_t value: {64, 200, 255}) {
       CAPTURE(value);
       bytes.back() = value;
@@ -159,6 +173,9 @@ TEST_CASE("hll array: rejects an HLL_8 register above 63", "[hll_array]") {
     }
     // 63 is the largest valid value
     bytes.back() = 63;
+    set_double(bytes, hll_constants::KXQ0_DOUBLE,
+        get_double(bytes, hll_constants::KXQ0_DOUBLE) - std::ldexp(1.0, -last_value));
+    set_double(bytes, hll_constants::KXQ1_DOUBLE, std::ldexp(1.0, -63));
     REQUIRE_NOTHROW(hll_sketch::deserialize(bytes.data(), bytes.size()));
   }
 }
@@ -306,7 +323,9 @@ TEST_CASE("hll array: HLL_4 aux entries are checked against the registers", "[hl
   SECTION("accepts an aux entry at the last configured slot") {
     set_hll4_slot(image, 0, 0);
     set_hll4_slot(image, 15, hll_constants::AUX_TOKEN);
-    set_aux_pair(15, 18);
+    uint32_t pair; // the same value, so that KxQ stays valid
+    std::memcpy(&pair, image.data() + aux_offset, sizeof(pair));
+    set_aux_pair(15, HllUtil<>::getValue(pair));
 
     REQUIRE_NOTHROW(deserialize_image(image, stream));
   }
@@ -429,18 +448,28 @@ static void set_register(hll_sketch::vector_bytes& image, target_hll_type type, 
 }
 
 TEST_CASE("hll array: every register position is counted", "[hll_array]") {
-  // one register at a time is the only zero one, and each bit of the others is used
+  // one register at a time is the only zero one, and each bit of the others is used.
+  // 31 is the last value in KxQ0, and 63 the largest value.
   for (const target_hll_type type : {HLL_4, HLL_6, HLL_8}) {
     const auto empty = hll_sketch(4, type, true).serialize_updatable();
     for (uint32_t zero_slot = 0; zero_slot < 16; ++zero_slot) {
-      for (int value = 1; value < (type == HLL_4 ? 16 : 64); value *= 2) {
+      for (const int value: {1, 2, 4, 8, 16, 31, 32, 63}) {
+        if (type == HLL_4 && value > 8) break;
         CAPTURE(type, zero_slot, value);
         auto image = empty;
         for (uint32_t slot = 0; slot < 16; ++slot) {
           if (slot != zero_slot) set_register(image, type, slot, static_cast<uint8_t>(value));
         }
+        // 15 of 16 registers have this value.
+        const double kxq0 = 1 + (value < 32 ? std::ldexp(15.0, -value) : 0);
+        const double kxq1 = value < 32 ? 0 : std::ldexp(15.0, -value);
+        set_double(image, hll_constants::KXQ0_DOUBLE, kxq0);
+        set_double(image, hll_constants::KXQ1_DOUBLE, kxq1);
+        set_double(image, hll_constants::HIP_ACCUM_DOUBLE, 15);
         set_num_at_cur_min(image, 1);
-        REQUIRE_NOTHROW(hll_sketch::deserialize(image.data(), image.size()));
+        const auto bytes = hll_sketch::deserialize(image.data(), image.size()).serialize_updatable();
+        REQUIRE(get_double(bytes, hll_constants::KXQ0_DOUBLE) == kxq0);
+        REQUIRE(get_double(bytes, hll_constants::KXQ1_DOUBLE) == kxq1);
         set_num_at_cur_min(image, 2);
         REQUIRE_THROWS_AS(hll_sketch::deserialize(image.data(), image.size()), std::invalid_argument);
       }
@@ -494,6 +523,93 @@ TEST_CASE("hll array: an HLL_8 image with the rebuild flag is recomputed", "[hll
   if (type == HLL_8) {
     REQUIRE(deserialize_image(image, stream).serialize_updatable() == valid);
   } else { // never written with this flag by a union
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+}
+
+TEST_CASE("hll array: KxQ is checked against the registers", "[hll_array]") {
+  const target_hll_type type = GENERATE(HLL_4, HLL_6, HLL_8);
+  const int n = GENERATE(100, 10000, 1000000); // with curMin above 0 in HLL_4, and with exceptions
+  const bool compact = GENERATE(false, true);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(type, n, compact, stream);
+  const auto valid = hll_image(type, n, compact);
+  const double kxq0 = get_double(valid, hll_constants::KXQ0_DOUBLE);
+  const double kxq1 = get_double(valid, hll_constants::KXQ1_DOUBLE);
+  REQUIRE(deserialize_image(valid, stream).serialize_updatable() == hll_image(type, n, false));
+
+  SECTION("a wrong sum is rejected") {
+    for (const double bad : {0.0, -kxq0, kxq0 - 1e-5, kxq0 + 1e-5, 256.0, 1e300,
+        std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+      CAPTURE(bad);
+      auto image = valid;
+      set_double(image, hll_constants::KXQ0_DOUBLE, bad);
+      REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+      image = valid;
+      set_double(image, hll_constants::KXQ1_DOUBLE, bad == 0 ? 1.0 : bad);
+      REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+    }
+  }
+  SECTION("a whole number moved from KxQ1 to KxQ0 is corrected") { // as written by earlier versions
+    auto image = valid;
+    set_double(image, hll_constants::KXQ0_DOUBLE, kxq0 + 3);
+    set_double(image, hll_constants::KXQ1_DOUBLE, kxq1 - 3);
+    REQUIRE(deserialize_image(image, stream).serialize_updatable() == hll_image(type, n, false));
+  }
+}
+
+TEST_CASE("hll array: the HIP estimate is checked roughly", "[hll_array]") {
+  const target_hll_type type = GENERATE(HLL_4, HLL_6, HLL_8);
+  const int n = GENERATE(100, 10000);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(type, n, stream);
+  const auto valid = hll_image(type, n, true);
+  const double kxq = get_double(valid, hll_constants::KXQ0_DOUBLE) + get_double(valid, hll_constants::KXQ1_DOUBLE);
+  const double num_non_zeros = valid[hll_constants::HLL_CUR_MIN_BYTE] == 0 ? 256.0 - get_num_at_cur_min(valid) : 256.0;
+  const double max_hip = 64.0 * 256 * 256 / kxq;
+
+  for (const double good : {num_non_zeros, max_hip}) {
+    CAPTURE(good);
+    auto image = valid;
+    set_double(image, hll_constants::HIP_ACCUM_DOUBLE, good);
+    REQUIRE(deserialize_image(image, stream).get_estimate() == good);
+  }
+  for (const double bad : {0.0, -1.0, num_non_zeros - 1, max_hip * 1.001, 1e300,
+      std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    CAPTURE(bad);
+    auto image = valid;
+    set_double(image, hll_constants::HIP_ACCUM_DOUBLE, bad);
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+    // the value is not used in an out-of-order sketch, and earlier Java versions can leave one there
+    image[hll_constants::FLAGS_BYTE] |= hll_constants::OUT_OF_ORDER_FLAG_MASK;
+    const auto sketch = deserialize_image(image, stream);
+    REQUIRE(sketch.get_estimate() == sketch.get_composite_estimate());
+  }
+}
+
+TEST_CASE("hll array: the HIP estimate is checked in an image with the rebuild flag", "[hll_array]") {
+  const bool stream = GENERATE(false, true);
+  auto image = hll_image(HLL_8, 1000, true);
+  image[hll_constants::FLAGS_BYTE] |= hll_constants::REBUILD_FLAG_MASK;
+  REQUIRE_NOTHROW(deserialize_image(image, stream));
+  set_double(image, hll_constants::HIP_ACCUM_DOUBLE, 1e300);
+  REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+}
+
+TEST_CASE("hll array: HLL_4 register values above 63 are rejected", "[hll_array]") {
+  const bool stream = GENERATE(false, true);
+  const int cur_min = GENERATE(49, 50, 63, 64, 255);
+  CAPTURE(stream, cur_min);
+  auto image = hll_sketch(4, HLL_4, true).serialize_compact();
+  for (uint32_t slot = 1; slot < 16; ++slot) set_hll4_slot(image, slot, 14);
+  set_num_at_cur_min(image, 1);
+  image[hll_constants::HLL_CUR_MIN_BYTE] = static_cast<uint8_t>(cur_min);
+  set_double(image, hll_constants::KXQ0_DOUBLE, 0);
+  set_double(image, hll_constants::KXQ1_DOUBLE, std::ldexp(1.0, -cur_min) + std::ldexp(15.0, -cur_min - 14));
+  set_double(image, hll_constants::HIP_ACCUM_DOUBLE, 16);
+  if (cur_min == 49) {
+    REQUIRE_NOTHROW(deserialize_image(image, stream));
+  } else {
     REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
   }
 }

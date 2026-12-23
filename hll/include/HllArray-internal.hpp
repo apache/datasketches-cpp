@@ -163,12 +163,11 @@ HllArray<A>* HllArray<A>::newHll(const void* bytes, size_t len, const A& allocat
   if (tgtHllType == HLL_4) {
     checkHll4Aux(*static_cast<const Hll4Array<A>*>(sketch), lgK, curMin, auxHashMap, auxCount);
   }
-  sketch->checkNumAtCurMin((data[hll_constants::FLAGS_BYTE] & hll_constants::REBUILD_FLAG_MASK) != 0);
   if (auxHashMap != nullptr) {
-    static_cast<Hll4Array<A>*>(sketch)->putAuxHashMap(auxHashMap);
+    static_cast<Hll4Array<A>*>(sketch)->putAuxHashMap(aux_ptr.release());
   }
+  sketch->checkEstimatorState((data[hll_constants::FLAGS_BYTE] & hll_constants::REBUILD_FLAG_MASK) != 0);
 
-  aux_ptr.release();
   return sketch_ptr.release();
 }
 
@@ -241,10 +240,10 @@ HllArray<A>* HllArray<A>::newHll(std::istream& is, const A& allocator) {
   if (tgtHllType == HLL_4) {
     checkHll4Aux(*static_cast<const Hll4Array<A>*>(sketch), lgK, curMin, auxHashMap, auxCount);
   }
-  sketch->checkNumAtCurMin((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::REBUILD_FLAG_MASK) != 0);
   if (auxHashMap != nullptr) {
     static_cast<Hll4Array<A>*>(sketch)->putAuxHashMap(aux_ptr.release());
   }
+  sketch->checkEstimatorState((listHeader[hll_constants::FLAGS_BYTE] & hll_constants::REBUILD_FLAG_MASK) != 0);
 
   return sketch_ptr.release();
 }
@@ -280,47 +279,115 @@ void HllArray<A>::checkHll4Aux(const Hll4Array<A>& sketch, uint8_t lgK, uint8_t 
 }
 
 template<typename A>
-void HllArray<A>::checkNumAtCurMin(bool rebuild) {
-  if (rebuild && this->tgtHllType_ == HLL_8) {
-    // datasketches-java sets this flag when KxQ, curMin and numAtCurMin are out of date
-    setRebuildKxqCurminFlag(true);
-    check_rebuild_kxq_cur_min();
-    return;
+void HllArray<A>::checkEstimatorState(bool rebuild) {
+  const uint32_t configK = 1u << this->lgConfigK_;
+  register_counts counts;
+  const uint32_t numZeros = countRegisterValues(counts);
+
+  // datasketches-java sets this flag when KxQ, curMin and numAtCurMin are out of date
+  const bool recompute = rebuild && this->tgtHllType_ == HLL_8;
+  if (recompute) {
+    curMin_ = 0;
+    numAtCurMin_ = numZeros;
+  } else {
+    // In HLL_4 curMin is the smallest register value, so at least one register is at curMin.
+    // In HLL_6 and HLL_8 curMin is normally 0, and numAtCurMin is the number of zero registers.
+    // A union result written by C++ 4.1.0 to 5.2.0 or by Java before 9.1.0 can have curMin above 0.
+    // Then no register is zero, and numAtCurMin is not used and may be out of date.
+    const bool valid = this->tgtHllType_ == HLL_4
+        ? numZeros == numAtCurMin_ && numZeros > 0
+        : numZeros == (curMin_ == 0 ? numAtCurMin_ : 0);
+    if (!valid) {
+      throw std::invalid_argument("Possible corruption: numAtCurMin " + std::to_string(numAtCurMin_) + ", curMin "
+          + std::to_string(curMin_) + ", but " + std::to_string(numZeros) + " stored registers are zero");
+    }
   }
-  // In HLL_4 curMin is the smallest register value, so at least one register is at curMin.
-  // In HLL_6 and HLL_8 curMin is normally 0, and numAtCurMin is the number of zero registers.
-  // A union result written by C++ 4.1.0 to 5.2.0 or by Java before 9.1.0 can have curMin above 0.
-  // Then no register is zero, and numAtCurMin is not used and may be out of date.
-  const uint32_t numZeros = countZeroRegisters();
-  const bool valid = this->tgtHllType_ == HLL_4
-      ? numZeros == numAtCurMin_ && numZeros > 0
-      : numZeros == (curMin_ == 0 ? numAtCurMin_ : 0);
-  if (!valid) {
-    throw std::invalid_argument("Possible corruption: numAtCurMin " + std::to_string(numAtCurMin_) + ", curMin "
-        + std::to_string(curMin_) + ", but " + std::to_string(numZeros) + " stored registers are zero");
+
+  // Both sums are exact: each term is a power of 2, and the terms of one sum fit in 53 bits.
+  double kxq0 = 0;
+  double kxq1 = 0;
+  for (uint8_t value = 0; value < 32; ++value) kxq0 += counts[value] * inv_pow2(value);
+  for (uint8_t value = 32; value <= hll_constants::VAL_MASK_6; ++value) kxq1 += counts[value] * inv_pow2(value);
+  const double kxq = kxq0 + kxq1;
+
+  if (!recompute) {
+    // Only the sum is compared. A union result written by C++ before 5.4.0 or by Java can have a KxQ0
+    // that is too large, and a KxQ1 that is too small, by 1 for each register with a value of 32 or more.
+    // Then KxQ1 is rounded, by less than 2^-32 for each of these registers.
+    const double tolerance = configK * inv_pow2(30);
+    if (!(std::fabs(kxq0_ + kxq1_ - kxq) <= tolerance)) { // also true for NaN
+      throw std::invalid_argument("Possible corruption: KxQ " + std::to_string(kxq0_ + kxq1_)
+          + " does not match the registers, expected " + std::to_string(kxq));
+    }
+  }
+  kxq0_ = kxq0;
+  kxq1_ = kxq1;
+
+  // The HIP estimate depends on the order of the updates, so it can only be checked roughly.
+  // Each update that changes a register adds configK / KxQ, which is at least 1 and at most its
+  // value for the final registers. A register can change at most VAL_MASK_6 times, and the
+  // estimate from before the change to HLL mode is less than configK. A union can also copy the
+  // HIP estimate of a sketch with a larger configK, but real estimates are far below this limit.
+  if (!oooFlag_) {
+    const uint32_t numNonZeros = curMin_ == 0 ? configK - numZeros : configK;
+    const double maxHip = (hll_constants::VAL_MASK_6 + 1.0) * configK * configK / kxq;
+    if (!(hipAccum_ >= numNonZeros && hipAccum_ <= maxHip)) { // also true for NaN
+      throw std::invalid_argument("Possible corruption: HIP estimate " + std::to_string(hipAccum_)
+          + " is not between " + std::to_string(numNonZeros) + " and " + std::to_string(maxHip));
+    }
   }
 }
 
 template<typename A>
-uint32_t HllArray<A>::countZeroRegisters() const {
-  const uint32_t configK = 1u << this->lgConfigK_;
+uint32_t HllArray<A>::countRegisterValues(register_counts& counts) const {
+  // Four sets of counts, because adding to the same count again and again is slow
+  uint32_t partial[4][hll_constants::VAL_MASK_6 + 1] = {};
+  const uint32_t numGroups = (1u << this->lgConfigK_) / 4;
   const uint8_t* data = hllByteArr_.data();
-  uint32_t numZeros = 0;
   if (this->tgtHllType_ == HLL_4) {
-    for (uint32_t i = 0; i < configK / 2; ++i) {
-      numZeros += (data[i] & hll_constants::loNibbleMask) == 0;
-      numZeros += (data[i] & hll_constants::hiNibbleMask) == 0;
+    for (uint32_t i = 0; i < numGroups; ++i, data += 2) {
+      ++partial[0][data[0] & hll_constants::loNibbleMask];
+      ++partial[1][data[0] >> 4];
+      ++partial[2][data[1] & hll_constants::loNibbleMask];
+      ++partial[3][data[1] >> 4];
     }
   } else if (this->tgtHllType_ == HLL_6) {
     // four 6-bit registers in three bytes
-    for (uint32_t i = 0; i < configK / 4; ++i, data += 3) {
-      numZeros += (data[0] & 0x3f) == 0;
-      numZeros += (data[0] & 0xc0) == 0 && (data[1] & 0x0f) == 0;
-      numZeros += (data[1] & 0xf0) == 0 && (data[2] & 0x03) == 0;
-      numZeros += (data[2] & 0xfc) == 0;
+    for (uint32_t i = 0; i < numGroups; ++i, data += 3) {
+      ++partial[0][data[0] & 0x3f];
+      ++partial[1][(data[0] >> 6) | ((data[1] & 0x0f) << 2)];
+      ++partial[2][(data[1] >> 4) | ((data[2] & 3) << 4)];
+      ++partial[3][data[2] >> 2];
     }
-  } else {
-    for (uint32_t i = 0; i < configK; ++i) numZeros += data[i] == 0;
+  } else { // the values were checked before: they are at most VAL_MASK_6
+    for (uint32_t i = 0; i < numGroups; ++i, data += 4) {
+      ++partial[0][data[0]];
+      ++partial[1][data[1]];
+      ++partial[2][data[2]];
+      ++partial[3][data[3]];
+    }
+  }
+
+  counts.fill(0);
+  uint32_t numZeros = 0;
+  for (uint32_t stored = 0; stored <= hll_constants::VAL_MASK_6; ++stored) {
+    const uint32_t count = partial[0][stored] + partial[1][stored] + partial[2][stored] + partial[3][stored];
+    if (stored == 0) numZeros = count;
+    if (count == 0) continue;
+    if (this->tgtHllType_ != HLL_4) {
+      counts[stored] = count;
+    } else if (stored != hll_constants::AUX_TOKEN) {
+      const uint32_t value = stored + curMin_;
+      if (value > hll_constants::VAL_MASK_6) {
+        throw std::invalid_argument("Possible corruption: HLL_4 register value " + std::to_string(value)
+            + ", above " + std::to_string(hll_constants::VAL_MASK_6));
+      }
+      counts[value] = count;
+    }
+  }
+  const AuxHashMap<A>* auxHashMap = getAuxHashMap();
+  if (auxHashMap != nullptr) {
+    for (const uint32_t coupon: *auxHashMap) ++counts[HllUtil<A>::getValue(coupon)];
   }
   return numZeros;
 }
