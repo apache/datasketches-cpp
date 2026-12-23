@@ -364,4 +364,55 @@ TEST_CASE("varopt union: update after deserialize in exact mode", "[var_opt_unio
   }
 }
 
+TEST_CASE("varopt union: large weights and inputs with equal tau", "[var_opt_union]") {
+  // the weights of the marked items are added in a different order than their total was
+  const double scale = GENERATE(1.0, 1e6, 1e12);
+  const uint32_t k = 20;
+  for (int n = k + 1; n < 220; ++n) {
+    var_opt_sketch<int> sk(k);
+    double weight = 0;
+    for (int i = 0; i < n; ++i) {
+      const double w = scale * (0.1 + 0.01 * (i % 13));
+      sk.update(i, w);
+      weight += w;
+    }
+    var_opt_union<int> u(128);
+    for (int i = 0; i < 3; ++i) u.update(sk);
+    auto result = u.get_result();
+    REQUIRE(result.get_n() == 3 * static_cast<uint64_t>(n));
+    auto summary = result.estimate_subset_sum([](int) { return true; });
+    REQUIRE(summary.total_sketch_weight == Approx(3 * weight).epsilon(1e-9));
+  }
+}
+
+TEST_CASE("varopt union: update a result that had items lighter than the outer tau", "[var_opt_union]") {
+  // tau of this sketch is 10
+  var_opt_sketch<int> sampled(8);
+  for (int i = 0; i < 80; ++i) sampled.update(i, 1.0);
+  // exact, with items that are lighter than 10
+  var_opt_sketch<int> light(20);
+  double light_weight = 0;
+  for (int i = 0; i < 10; ++i) {
+    const double weight = 0.5 + 0.1 * i;
+    light.update(1000 + i, weight);
+    light_weight += weight;
+  }
+
+  const auto is_light = [](int x) { return x >= 1000 && x < 2000; };
+  const int num_trials = 20000;
+  double sum = 0;
+  for (int t = 0; t < num_trials; ++t) {
+    var_opt_union<int> u(32);
+    u.update(sampled);
+    u.update(light);
+    auto result = u.get_result();
+    for (int i = 0; i < 60; ++i) result.update(5000 + i, 2.0);
+    auto summary = result.estimate_subset_sum(is_light);
+    REQUIRE(summary.total_sketch_weight == Approx(80 + light_weight + 120).margin(EPS));
+    sum += summary.estimate;
+  }
+  // the standard error of the mean is about 0.09
+  REQUIRE(sum / num_trials == Approx(light_weight).margin(0.7));
+}
+
 }

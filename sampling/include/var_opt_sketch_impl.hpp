@@ -502,7 +502,7 @@ var_opt_sketch<T, A> var_opt_sketch<T, A>::deserialize(const void* bytes, size_t
   double total_wt_r = 0.0;
   if (preamble_longs == PREAMBLE_LONGS_FULL) {
     ptr += copy_from_mem(ptr, total_wt_r);
-    if (std::isnan(total_wt_r) || r == 0 || total_wt_r <= 0.0) {
+    if (!std::isfinite(total_wt_r) || r == 0 || total_wt_r <= 0.0) {
       throw std::invalid_argument("Possible corruption: deserializing in full mode but r = 0 or invalid R weight. "
        "Found r = " + std::to_string(r) + ", R region weight = " + std::to_string(total_wt_r));
     }
@@ -524,8 +524,8 @@ var_opt_sketch<T, A> var_opt_sketch<T, A>::deserialize(const void* bytes, size_t
   double* wts = weights.get(); // to avoid lots of .get() calls -- do not delete
   ptr += copy_from_mem(ptr, wts, h * sizeof(double));
   for (size_t i = 0; i < h; ++i) {
-    if (!(wts[i] > 0.0)) {
-      throw std::invalid_argument("Possible corruption: Non-positive weight when deserializing: " + std::to_string(wts[i]));
+    if (!(wts[i] > 0.0) || std::isinf(wts[i])) {
+      throw std::invalid_argument("Possible corruption: weights must be positive and finite when deserializing: " + std::to_string(wts[i]));
     }
   }
   std::fill(wts + h, wts + array_size, -1.0);
@@ -596,7 +596,7 @@ var_opt_sketch<T, A> var_opt_sketch<T, A>::deserialize(std::istream& is, const S
   double total_wt_r = 0.0;
   if (preamble_longs == PREAMBLE_LONGS_FULL) { 
     total_wt_r = read<double>(is);
-    if (std::isnan(total_wt_r) || r == 0 || total_wt_r <= 0.0) {
+    if (!std::isfinite(total_wt_r) || r == 0 || total_wt_r <= 0.0) {
       throw std::invalid_argument("Possible corruption: deserializing in full mode but r = 0 or invalid R weight. "
        "Found r = " + std::to_string(r) + ", R region weight = " + std::to_string(total_wt_r));
     }
@@ -608,8 +608,8 @@ var_opt_sketch<T, A> var_opt_sketch<T, A>::deserialize(std::istream& is, const S
   read_in_chunks(is, h_weights, h);
   if (!is.good()) throw std::runtime_error("error reading from std::istream");
   for (size_t i = 0; i < h; ++i) {
-    if (!(h_weights[i] > 0.0)) {
-      throw std::invalid_argument("Possible corruption: Non-positive weight when deserializing: " + std::to_string(h_weights[i]));
+    if (!(h_weights[i] > 0.0) || std::isinf(h_weights[i])) {
+      throw std::invalid_argument("Possible corruption: weights must be positive and finite when deserializing: " + std::to_string(h_weights[i]));
     }
   }
   // the first h marks as packed bytes iff we have a gadget
@@ -815,7 +815,8 @@ void var_opt_sketch<T, A>::update(O&& item, double weight, bool mark) {
   } else {
     // sketch is in estimation mode so we can make the following check,
     // although very conservative to check every time
-    if ((h_ != 0) && (peek_min() < get_tau()))
+    // allow for rounding: the lightest item in H and tau can be equal except for the last bits
+    if ((h_ != 0) && (peek_min() < get_tau() * (1.0 - 1e-10)))
       throw std::logic_error("sketch not in valid estimation mode");
 
     // what tau would be if deletion candidates turn out to be R plus the new item
