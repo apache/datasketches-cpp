@@ -564,33 +564,6 @@ hll_sketch::vector_bytes malformed_shift_image(shift_error error) {
   return image;
 }
 
-void check_rejected_shift(failure_sketch& sketch, shift_error error, uint8_t new_value) {
-  const auto item = value_for_slot(0, new_value, true);
-  if (error == shift_error::empty_slots) {
-    REQUIRE_THROWS_MATCHES(sketch.update(item), std::runtime_error,
-        Catch::Matchers::Message("Array slots cannot be 0 at this point."));
-  } else if (error == shift_error::duplicate_aux) {
-    REQUIRE_THROWS_MATCHES(sketch.update(item), std::invalid_argument,
-        Catch::Matchers::Message("Found a slotNo that should not be there: SlotNo: 0, Value: 15"));
-  } else if (error == shift_error::dropped_aux || (error == shift_error::missing_map && new_value == 15)) {
-    REQUIRE_THROWS_MATCHES(sketch.update(item), std::runtime_error,
-        Catch::Matchers::Message("Inconsistent counts: auxCount: 0, HLL tokesn: 1"));
-  } else if (error == shift_error::missing_map && new_value == 16) {
-    REQUIRE_THROWS_MATCHES(sketch.update(item), std::runtime_error,
-        Catch::Matchers::Message("Inconsistent counts: auxCount: 1, HLL tokesn: 2"));
-  } else if (error == shift_error::missing_aux) {
-    REQUIRE_THROWS_MATCHES(sketch.update(item), std::runtime_error,
-        Catch::Matchers::Message("Inconsistent counts: auxCount: 1, HLL tokesn: 2"));
-  } else {
-    const char* message = error == shift_error::missing_map || error == shift_error::later_missing_map
-        ? "auxHashMap cannot be null at this point"
-        : error == shift_error::low_aux ? "oldActualVal < newCurMin when incrementing curMin"
-        : error == shift_error::orphan_aux ? "getSlot(slotNum) != AUX_TOKEN for item in auxiliary hash map"
-        : "newShiftedVal != 14 for item in old auxHashMap despite curMin increment";
-    REQUIRE_THROWS_MATCHES(sketch.update(item), std::logic_error, Catch::Matchers::Message(message));
-  }
-}
-
 } // namespace
 
 TEST_CASE("hll allocation failure: construction", "[hll_allocation_failure]") {
@@ -1253,42 +1226,19 @@ TEST_CASE("hll union allocators: dense merge without downsampling", "[hll_alloca
   REQUIRE(check_pool_union_update(lg_k, type, 1000, 1000, move, equal) == 0);
 }
 
-TEST_CASE("hll malformed shift: preserves rejected image", "[hll_malformed]") {
+TEST_CASE("hll malformed shift: image is rejected", "[hll_malformed]") {
+  // images that would fail in the next shift to a bigger curMin
   const allocation_balance balance;
   const auto error = GENERATE(shift_error::empty_slots, shift_error::missing_map, shift_error::low_aux,
       shift_error::orphan_aux, shift_error::short_aux, shift_error::missing_aux,
       shift_error::dropped_aux, shift_error::duplicate_aux, shift_error::later_missing_map);
-  uint8_t new_value = static_cast<uint8_t>(
-      error == shift_error::duplicate_aux || error == shift_error::later_missing_map ? 15 : 1);
-  if (error == shift_error::empty_slots) {
-    const auto value = GENERATE(1, 3, 15, 18);
-    new_value = static_cast<uint8_t>(value);
-  } else if (error == shift_error::missing_map) {
-    const auto value = GENERATE(1, 15, 16);
-    new_value = static_cast<uint8_t>(value);
-  }
   const auto image = malformed_shift_image(error);
   allocation_failure failure;
-  if (error != shift_error::empty_slots) {
-    // aux entries that do not match the registers are rejected on deserialization
-    REQUIRE_THROWS_AS(failure_sketch::deserialize(image.data(), image.size(), failing_allocator<uint8_t>(failure)),
-        std::invalid_argument);
-    std::stringstream ss;
-    ss.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
-    REQUIRE_THROWS_AS(failure_sketch::deserialize(ss, failing_allocator<uint8_t>(failure)), std::invalid_argument);
-    balance.check_no_leaks();
-    return;
-  }
-  {
-    auto sketch = failure_sketch::deserialize(image.data(), image.size(), failing_allocator<uint8_t>(failure));
-    const auto before = sketch.serialize_updatable();
-    const auto compact = sketch.serialize_compact();
-    const double estimate = sketch.get_estimate();
-    check_rejected_shift(sketch, error, new_value);
-    REQUIRE(sketch.serialize_updatable() == before);
-    REQUIRE(sketch.serialize_compact() == compact);
-    REQUIRE(sketch.get_estimate() == estimate);
-  }
+  REQUIRE_THROWS_AS(failure_sketch::deserialize(image.data(), image.size(), failing_allocator<uint8_t>(failure)),
+      std::invalid_argument);
+  std::stringstream ss;
+  ss.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+  REQUIRE_THROWS_AS(failure_sketch::deserialize(ss, failing_allocator<uint8_t>(failure)), std::invalid_argument);
   balance.check_no_leaks();
 }
 

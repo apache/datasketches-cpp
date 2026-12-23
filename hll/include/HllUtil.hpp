@@ -46,12 +46,15 @@ static const uint8_t FAMILY_ID = 7;
 static const uint8_t EMPTY_FLAG_MASK          = 4;
 static const uint8_t COMPACT_FLAG_MASK        = 8;
 static const uint8_t OUT_OF_ORDER_FLAG_MASK   = 16;
-// Bit 32 is RESERVED and must not be written or interpreted.
+// Bit 32 is RESERVED and must not be written.
 // It was formerly FULL_SIZE_FLAG_MASK here, while datasketches-java uses the same bit as
 // REBUILD_CURMIN_NUM_KXQ_MASK for its union gadget. The two meanings collided across
-// implementations, so this side no longer writes or reads it. Do not reuse: bits 64 and 128
-// are free.
+// implementations, so this side no longer writes it. An HLL_8 image with it set may come from
+// Java with KxQ, curMin and numAtCurMin out of date, so the reader recomputes them from the
+// registers. For an image from an older version of this library that gives the values it already
+// has. Otherwise the bit is ignored. Do not reuse: bits 64 and 128 are free.
 static const uint8_t RESERVED_FLAG_MASK_32    = 32;
+static const uint8_t REBUILD_FLAG_MASK        = RESERVED_FLAG_MASK_32;
 // Deprecated alias for the bit above, retained for source compatibility. Do not use.
 // Added 2026-09-07 (#521), first shipping in the release after 5.2.0. No [[deprecated]]:
 // this library targets C++11, so the alias warns no one.
