@@ -474,13 +474,12 @@ TEST_CASE("varopt sketch: estimate subset sum", "[var_opt_sketch]") {
     total_weight += 1.0 * i;
   }
 
+  // these hold for every random outcome; the next test checks the accuracy
   summary = sk.estimate_subset_sum([](int x) { return x < 0; });
+  REQUIRE(summary.lower_bound >= 0.0);
   REQUIRE(summary.estimate >= summary.lower_bound);
   REQUIRE(summary.estimate <= summary.upper_bound);
-
-  // allow pretty generous bounds when testing
-  REQUIRE(summary.lower_bound < (total_weight / 1.4));
-  REQUIRE(summary.upper_bound > (total_weight / 2.6));
+  REQUIRE(summary.upper_bound <= total_weight * (1.0 + EPS));
   REQUIRE(summary.total_sketch_weight == Approx(total_weight).margin(EPS));
 
   // and another data type, keeping it in exact mode for simplicity
@@ -495,6 +494,30 @@ TEST_CASE("varopt sketch: estimate subset sum", "[var_opt_sketch]") {
   REQUIRE(summary.estimate == summary.lower_bound);
   REQUIRE(summary.estimate == summary.upper_bound);
   REQUIRE(summary.estimate < total_weight); // exact mode, so know it must be strictly less
+}
+
+TEST_CASE("varopt sketch: subset sum error and bounds", "[var_opt_sketch]") {
+  // The estimate of one small sketch varies too much for a tight check that never fails by chance,
+  // so check many independent sketches. Half of the total weight of 132 is in the subset.
+  // Measured over 6 million sketches: the estimate has mean 66.0 and standard deviation 14.25,
+  // and the bounds contain the true sum 98.5% of the time.
+  // For 2000 sketches the standard error of the mean is 0.32, and that of the coverage is 0.27%.
+  // The limits below are more than 9 standard errors away, so a correct sketch does not fail by chance.
+  const uint32_t k = 10;
+  const int num_sketches = 2000;
+  const double subset_weight = 66.0;
+  double sum_of_estimates = 0;
+  int num_covered = 0;
+  for (int t = 0; t < num_sketches; ++t) {
+    var_opt_sketch<int> sk(k);
+    for (int i = 1; i <= static_cast<int>(k + 1); ++i) sk.update(i, static_cast<double>(i));
+    for (int i = 1; i <= static_cast<int>(k + 1); ++i) sk.update(-i, static_cast<double>(i));
+    const auto summary = sk.estimate_subset_sum([](int x) { return x < 0; });
+    sum_of_estimates += summary.estimate;
+    if (summary.lower_bound <= subset_weight && subset_weight <= summary.upper_bound) ++num_covered;
+  }
+  REQUIRE(sum_of_estimates / num_sketches == Approx(subset_weight).margin(3.0));
+  REQUIRE(num_covered >= 0.96 * num_sketches);
 }
 
 TEST_CASE("varopt sketch: update after deserialize in estimation mode", "[var_opt_sketch]") {

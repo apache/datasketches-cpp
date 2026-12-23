@@ -61,6 +61,37 @@ TEST_CASE("frequent strings", "[serde_compat]") {
   }
 }
 
+// a purge removed every counter: not empty, but with no retained items
+template<typename T>
+static void check_purged_to_zero_items(const std::string& file_name, const T& item) {
+  std::ifstream is;
+  is.exceptions(std::ios::failbit | std::ios::badbit);
+  is.open(testBinaryInputPath + file_name, std::ios::binary);
+  auto sketch = frequent_items_sketch<T>::deserialize(is);
+  REQUIRE_FALSE(sketch.is_empty());
+  REQUIRE(sketch.get_num_active_items() == 0);
+  REQUIRE(sketch.get_total_weight() == 193);
+  REQUIRE(sketch.get_maximum_error() == 1);
+  REQUIRE(sketch.get_estimate(item) == 0);
+  REQUIRE(sketch.get_upper_bound(item) == 1);
+
+  // the sketch is still usable, and keeps its weight and error
+  sketch.update(item, 5);
+  REQUIRE(sketch.get_num_active_items() == 1);
+  REQUIRE(sketch.get_total_weight() == 198);
+  REQUIRE(sketch.get_maximum_error() == 1);
+  REQUIRE(sketch.get_lower_bound(item) == 5);
+  REQUIRE(sketch.get_upper_bound(item) == 6);
+}
+
+TEST_CASE("frequent longs purged to zero items", "[serde_compat]") {
+  check_purged_to_zero_items<int64_t>("frequent_long_purged_java.sk", 1);
+}
+
+TEST_CASE("frequent strings purged to zero items", "[serde_compat]") {
+  check_purged_to_zero_items<std::string>("frequent_string_purged_java.sk", "1");
+}
+
 TEST_CASE("frequent strings ascii", "[serde_compat]") {
   std::ifstream is;
   is.exceptions(std::ios::failbit | std::ios::badbit);
