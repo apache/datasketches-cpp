@@ -644,7 +644,7 @@ TEST_CASE("hll array: the HIP estimate is checked roughly", "[hll_array]") {
   const auto valid = hll_image(type, n, true);
   const double kxq = get_double(valid, hll_constants::KXQ0_DOUBLE) + get_double(valid, hll_constants::KXQ1_DOUBLE);
   const double num_non_zeros = valid[hll_constants::HLL_CUR_MIN_BYTE] == 0 ? 256.0 - get_num_at_cur_min(valid) : 256.0;
-  const double max_hip = 64.0 * 256 * 256 / kxq;
+  const double max_hip = 64.0 * (1 << hll_constants::MAX_LOG_K) * 256 / kxq;
 
   for (const double good : {num_non_zeros, max_hip}) {
     CAPTURE(good);
@@ -663,6 +663,63 @@ TEST_CASE("hll array: the HIP estimate is checked roughly", "[hll_array]") {
     const auto sketch = deserialize_image(image, stream);
     REQUIRE(sketch.get_estimate() == sketch.get_composite_estimate());
   }
+}
+
+TEST_CASE("hll array: the KxQ tolerance depends on the registers above 31", "[hll_array]") {
+  const bool stream = GENERATE(false, true);
+  const uint8_t value = GENERATE(31, 32);
+  const uint32_t num_registers = GENERATE(1, 3);
+  CAPTURE(stream, value, num_registers);
+  auto image = hll_sketch(8, HLL_8, true).serialize_updatable();
+  for (uint32_t slot = 0; slot < num_registers; ++slot) image[hll_constants::HLL_BYTE_ARR_START + slot] = value;
+  set_num_at_cur_min(image, 256 - num_registers);
+  const double high = num_registers * std::ldexp(1.0, -value);
+  const double kxq0 = 256.0 - num_registers + (value < 32 ? high : 0);
+  const double kxq1 = value < 32 ? 0 : high;
+  set_double(image, hll_constants::KXQ0_DOUBLE, kxq0);
+  set_double(image, hll_constants::HIP_ACCUM_DOUBLE, num_registers);
+
+  const double tolerance = value < 32 ? 0 : num_registers * std::ldexp(1.0, -30);
+  for (const double sign : {-1.0, 1.0}) {
+    CAPTURE(sign);
+    set_double(image, hll_constants::KXQ1_DOUBLE, kxq1 + sign * tolerance);
+    const auto result = deserialize_image(image, stream).serialize_updatable();
+    REQUIRE(get_double(result, hll_constants::KXQ0_DOUBLE) == kxq0);
+    REQUIRE(get_double(result, hll_constants::KXQ1_DOUBLE) == kxq1);
+    set_double(image, hll_constants::KXQ1_DOUBLE, kxq1 + sign * (tolerance + std::ldexp(1.0, -40)));
+    REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
+  }
+}
+
+TEST_CASE("hll array: a union with a smaller lg_k keeps the HIP estimate", "[hll_array]") {
+  // All the non-zero registers of the source are combined into 15 of the 16 registers of the result.
+  const target_hll_type type = GENERATE(HLL_4, HLL_6, HLL_8);
+  const bool compact = GENERATE(false, true);
+  const bool stream = GENERATE(false, true);
+  CAPTURE(type, compact, stream);
+  const uint32_t k = 1 << 17;
+  auto image = hll_sketch(17, HLL_8, true).serialize_updatable();
+  double kxq = k;
+  double hip = 0;
+  uint32_t num_zeros = k;
+  for (uint32_t slot = 0; slot < k; ++slot) {
+    if ((slot & 15) == 0) continue;
+    image[hll_constants::HLL_BYTE_ARR_START + slot] = 1;
+    hip += k / kxq;
+    kxq -= 0.5;
+    --num_zeros;
+  }
+  set_num_at_cur_min(image, num_zeros);
+  set_double(image, hll_constants::KXQ0_DOUBLE, kxq);
+  set_double(image, hll_constants::HIP_ACCUM_DOUBLE, hip);
+
+  hll_union u(4);
+  u.update(deserialize_image(image, stream));
+  const auto result = u.get_result(type);
+  REQUIRE(result.get_lg_config_k() == 4);
+  REQUIRE(result.get_estimate() == hip);
+  const auto bytes = compact ? result.serialize_compact() : result.serialize_updatable();
+  REQUIRE(deserialize_image(bytes, stream).get_estimate() == hip);
 }
 
 TEST_CASE("hll array: the HIP estimate is checked in an image with the rebuild flag", "[hll_array]") {

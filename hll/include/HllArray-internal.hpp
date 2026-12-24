@@ -321,14 +321,19 @@ void HllArray<A>::checkEstimatorState(bool rebuild) {
   double kxq0 = 0;
   double kxq1 = 0;
   for (uint8_t value = 0; value < 32; ++value) kxq0 += counts[value] * inv_pow2(value);
-  for (uint8_t value = 32; value <= hll_constants::VAL_MASK_6; ++value) kxq1 += counts[value] * inv_pow2(value);
+  uint32_t numHighValues = 0; // registers in KxQ1
+  for (uint8_t value = 32; value <= hll_constants::VAL_MASK_6; ++value) {
+    kxq1 += counts[value] * inv_pow2(value);
+    numHighValues += counts[value];
+  }
   const double kxq = kxq0 + kxq1;
 
   if (!recompute) {
     // Only the sum is compared. A union result written by C++ before 5.4.0 or by Java can have a KxQ0
     // that is too large, and a KxQ1 that is too small, by 1 for each register with a value of 32 or more.
-    // Then KxQ1 is rounded, by less than 2^-32 for each of these registers.
-    const double tolerance = configK * inv_pow2(30);
+    // Then KxQ1 is rounded. Adding or subtracting a term changes it by an error of at most that term,
+    // so the total error is less than 2^-30 for each of these registers. Without them both sums are exact.
+    const double tolerance = numHighValues * inv_pow2(30);
     if (!(std::fabs(kxq0_ + kxq1_ - kxq) <= tolerance)) { // also true for NaN
       throw std::invalid_argument("Possible corruption: KxQ " + std::to_string(kxq0_ + kxq1_)
           + " does not match the registers, expected " + std::to_string(kxq));
@@ -341,10 +346,11 @@ void HllArray<A>::checkEstimatorState(bool rebuild) {
   // Each update that changes a register adds configK / KxQ, which is at least 1 and at most its
   // value for the final registers. A register can change at most VAL_MASK_6 times, and the
   // estimate from before the change to HLL mode is less than configK. A union can also copy the
-  // HIP estimate of a sketch with a larger configK, but real estimates are far below this limit.
+  // HIP estimate of a sketch with a larger configK. Its configK / KxQ is not above the value here,
+  // because merging registers keeps the largest, but it has more registers: at most 2^MAX_LOG_K.
   if (!oooFlag_) {
     const uint32_t numNonZeros = curMin_ == 0 ? configK - numZeros : configK;
-    const double maxHip = (hll_constants::VAL_MASK_6 + 1.0) * configK * configK / kxq;
+    const double maxHip = (hll_constants::VAL_MASK_6 + 1.0) * (1 << hll_constants::MAX_LOG_K) * configK / kxq;
     if (!(hipAccum_ >= numNonZeros && hipAccum_ <= maxHip)) { // also true for NaN
       throw std::invalid_argument("Possible corruption: HIP estimate " + std::to_string(hipAccum_)
           + " is not between " + std::to_string(numNonZeros) + " and " + std::to_string(maxHip));
