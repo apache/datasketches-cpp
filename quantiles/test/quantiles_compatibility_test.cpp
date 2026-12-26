@@ -127,4 +127,46 @@ TEST_CASE("quantiles compatibility", "[quantiles_compatibility]") {
 
 }
 
+TEST_CASE("quantiles Java non-compact padding", "[quantiles_compatibility]") {
+  using sketch = quantiles_sketch<double>;
+  sketch source(8);
+  auto image = [&](unsigned n) {
+    for (unsigned i = 0; i < n; ++i) source.update(42.0);
+    auto bytes = source.serialize();
+    bytes[3] &= ~8; // clear the compact flag
+    return bytes;
+  };
+
+  SECTION("an empty level still occupies k slots") {
+    auto bytes = image(32); // bit pattern 10: only level 1 has retained items
+    // After the header, n, min and max, insert the base buffer and level 0.
+    bytes.insert(bytes.begin() + 32, (16 + 8) * sizeof(double), 0);
+    std::istringstream is(std::string(bytes.begin(), bytes.end()));
+    CHECK(sketch::deserialize(is).get_quantile(0.5) == 42);
+    CHECK(is.peek() == std::char_traits<char>::eof());
+    CHECK(sketch::deserialize(bytes.data(), bytes.size()).get_quantile(0.5) == 42);
+  }
+
+  SECTION("exact mode consumes the entire base buffer and no more") {
+    const unsigned n = GENERATE(1u, 5u, 9u);
+    const unsigned capacity = n == 1 ? 4 : n == 5 ? 8 : 16;
+    auto bytes = image(n);
+    bytes.resize(32 + capacity * sizeof(double));
+    std::istringstream is(std::string(bytes.begin(), bytes.end()) + "!");
+    CHECK(sketch::deserialize(is).get_n() == n);
+    CHECK(is.peek() == '!');
+    bytes.pop_back();
+    std::istringstream truncated(std::string(bytes.begin(), bytes.end()));
+    CHECK_THROWS_AS(sketch::deserialize(truncated), std::runtime_error);
+    CHECK_THROWS_AS(sketch::deserialize(bytes.data(), bytes.size()), std::out_of_range);
+  }
+
+  SECTION("the Java updatable layout is only for doubles") {
+    auto bytes = image(4);
+    std::istringstream is(std::string(bytes.begin(), bytes.end()));
+    CHECK_THROWS_AS(quantiles_sketch<int64_t>::deserialize(is), std::invalid_argument);
+    CHECK_THROWS_AS(quantiles_sketch<int64_t>::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+  }
+}
+
 } /* namespace datasketches */
