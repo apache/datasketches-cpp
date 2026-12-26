@@ -20,6 +20,7 @@
 #include <catch2/catch.hpp>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -332,6 +333,72 @@ TEST_CASE("frequent items: a failed merge leaves the sketch usable", "[frequent_
   }
   REQUIRE(test_allocator_total_bytes == 0);
   REQUIRE(test_allocator_net_allocations == 0);
+}
+
+// a key whose copy throws after a given number of copies
+struct limited_copy_key {
+  static long copies_left;
+  int value;
+  limited_copy_key(int v): value(v) {}
+  limited_copy_key(const limited_copy_key& o): value(o.value) {
+    if (copies_left-- <= 0) throw std::runtime_error("no copies left");
+  }
+  limited_copy_key& operator=(const limited_copy_key&) = default;
+  bool operator==(const limited_copy_key& o) const { return value == o.value; }
+};
+long limited_copy_key::copies_left = 0;
+
+struct limited_copy_key_hash {
+  size_t operator()(const limited_copy_key& key) const { return std::hash<int>()(key.value); }
+};
+
+TEST_CASE("frequent items: after a failed merge the error is not above the total weight", "[frequent_items_sketch]") {
+  using sketch_t = frequent_items_sketch<limited_copy_key, uint64_t, limited_copy_key_hash>;
+  const bool move = GENERATE(false, true);
+  const int target_items = GENERATE(0, 2);
+  limited_copy_key::copies_left = std::numeric_limits<long>::max();
+  sketch_t source(3);
+  for (int i = 0; i < 100; ++i) source.update(i < 90 ? i : 1000 + i % 3, i < 90 ? 1 : 10);
+  REQUIRE(source.get_maximum_error() > 0);
+  const long num_items = source.get_num_active_items();
+  REQUIRE(num_items > 1);
+
+  for (long num_copies = 0; num_copies <= num_items; ++num_copies) {
+    CAPTURE(move, target_items, num_copies);
+    limited_copy_key::copies_left = std::numeric_limits<long>::max();
+    sketch_t target(6);
+    for (int i = 0; i < target_items; ++i) target.update(-1 - i, 5);
+    const uint64_t weight_before = target.get_total_weight();
+    sketch_t other(source);
+    limited_copy_key::copies_left = num_copies;
+    if (num_copies == num_items) {
+      if (move) target.merge(std::move(other)); else target.merge(other);
+      REQUIRE(target.get_total_weight() == weight_before + source.get_total_weight());
+    } else {
+      if (move) REQUIRE_THROWS_AS(target.merge(std::move(other)), std::runtime_error);
+      else REQUIRE_THROWS_AS(target.merge(other), std::runtime_error);
+      REQUIRE(target.get_total_weight() < weight_before + source.get_total_weight());
+    }
+    REQUIRE_FALSE(target.is_empty());
+    REQUIRE(target.get_num_active_items() == static_cast<uint32_t>(target_items + num_copies));
+    REQUIRE(target.get_maximum_error() == source.get_maximum_error());
+    // the counts and the error together are not above the total weight
+    uint64_t sum = target.get_maximum_error();
+    limited_copy_key::copies_left = std::numeric_limits<long>::max();
+    for (const auto& row: target.get_frequent_items(NO_FALSE_NEGATIVES, 0)) sum += row.get_lower_bound();
+    REQUIRE(sum <= target.get_total_weight());
+  }
+}
+
+TEST_CASE("frequent items: merge with itself", "[frequent_items_sketch]") {
+  frequent_items_sketch<int> sketch(3);
+  for (int i = 0; i < 100; ++i) sketch.update(i < 90 ? i : 1000 + i % 3, i < 90 ? 1 : 10);
+  const uint64_t weight = sketch.get_total_weight();
+  const uint64_t error = sketch.get_maximum_error();
+  REQUIRE(error > 0);
+  sketch.merge(sketch);
+  REQUIRE(sketch.get_total_weight() == 2 * weight);
+  REQUIRE(sketch.get_maximum_error() == 2 * error);
 }
 
 TEST_CASE("frequent items: a key whose copy throws is not destroyed", "[frequent_items_sketch]") {

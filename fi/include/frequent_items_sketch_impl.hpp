@@ -79,7 +79,9 @@ template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::merge(const frequent_items_sketch& other) {
   if (other.is_empty()) { return; }
   const W merged_total_weight = total_weight + other.get_total_weight(); // for correction at the end
-  // before the loop, so that the error bound still holds if an update throws
+  // before the loop, so that the error bound still holds if an update throws, and is not above the
+  // total weight; the weight is first, because other can be this sketch
+  total_weight += other.offset;
   offset += other.offset;
   for (auto it: other.map) {
     update(it.first, it.second);
@@ -91,7 +93,9 @@ template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::merge(frequent_items_sketch&& other) {
   if (other.is_empty()) { return; }
   const W merged_total_weight = total_weight + other.get_total_weight(); // for correction at the end
-  // before the loop, so that the error bound still holds if an update throws
+  // before the loop, so that the error bound still holds if an update throws, and is not above the
+  // total weight; the weight is first, because other can be this sketch
+  total_weight += other.offset;
   offset += other.offset;
   for (auto it: other.map) {
     update(std::move(it.first), it.second);
