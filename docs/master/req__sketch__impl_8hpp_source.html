@@ -1018,79 +1018,86 @@ $(function() {
 <div class="line"><a id="l00878" name="l00878"></a><span class="lineno">  878</span><span class="keywordtype">void</span> req_sketch&lt;T, C, A&gt;::setup_sorted_view()<span class="keyword"> const </span>{</div>
 <div class="line"><a id="l00879" name="l00879"></a><span class="lineno">  879</span>  <span class="keywordflow">if</span> (sorted_view_ == <span class="keyword">nullptr</span>) {</div>
 <div class="line"><a id="l00880" name="l00880"></a><span class="lineno">  880</span>    <span class="keyword">using </span>AllocSortedView = <span class="keyword">typename</span> std::allocator_traits&lt;A&gt;::template rebind_alloc&lt;quantiles_sorted_view&lt;T, C, A&gt;&gt;;</div>
-<div class="line"><a id="l00881" name="l00881"></a><span class="lineno">  881</span>    sorted_view_ = <span class="keyword">new</span> (AllocSortedView(allocator_).allocate(1)) <a class="code hl_class" href="classdatasketches_1_1quantiles__sorted__view.html">quantiles_sorted_view&lt;T, C, A&gt;</a>(get_sorted_view());</div>
-<div class="line"><a id="l00882" name="l00882"></a><span class="lineno">  882</span>  }</div>
-<div class="line"><a id="l00883" name="l00883"></a><span class="lineno">  883</span>}</div>
-<div class="line"><a id="l00884" name="l00884"></a><span class="lineno">  884</span> </div>
-<div class="line"><a id="l00885" name="l00885"></a><span class="lineno">  885</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00886" name="l00886"></a><span class="lineno">  886</span><span class="keywordtype">void</span> req_sketch&lt;T, C, A&gt;::reset_sorted_view() {</div>
-<div class="line"><a id="l00887" name="l00887"></a><span class="lineno">  887</span>  <span class="keywordflow">if</span> (sorted_view_ != <span class="keyword">nullptr</span>) {</div>
-<div class="line"><a id="l00888" name="l00888"></a><span class="lineno">  888</span>    sorted_view_-&gt;~quantiles_sorted_view();</div>
-<div class="line"><a id="l00889" name="l00889"></a><span class="lineno">  889</span>    <span class="keyword">using </span>AllocSortedView = <span class="keyword">typename</span> std::allocator_traits&lt;A&gt;::template rebind_alloc&lt;quantiles_sorted_view&lt;T, C, A&gt;&gt;;</div>
-<div class="line"><a id="l00890" name="l00890"></a><span class="lineno">  890</span>    AllocSortedView(allocator_).deallocate(sorted_view_, 1);</div>
-<div class="line"><a id="l00891" name="l00891"></a><span class="lineno">  891</span>    sorted_view_ = <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l00892" name="l00892"></a><span class="lineno">  892</span>  }</div>
-<div class="line"><a id="l00893" name="l00893"></a><span class="lineno">  893</span>}</div>
-<div class="line"><a id="l00894" name="l00894"></a><span class="lineno">  894</span> </div>
-<div class="line"><a id="l00895" name="l00895"></a><span class="lineno">  895</span><span class="comment">// iterator</span></div>
-<div class="line"><a id="l00896" name="l00896"></a><span class="lineno">  896</span> </div>
-<div class="line"><a id="l00897" name="l00897"></a><span class="lineno">  897</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00898" name="l00898"></a><span class="lineno">  898</span>req_sketch&lt;T, C, A&gt;::const_iterator::const_iterator(LevelsIterator begin, LevelsIterator end):</div>
-<div class="line"><a id="l00899" name="l00899"></a><span class="lineno">  899</span>    levels_it_(begin),</div>
-<div class="line"><a id="l00900" name="l00900"></a><span class="lineno">  900</span>    levels_end_(end),</div>
-<div class="line"><a id="l00901" name="l00901"></a><span class="lineno">  901</span>    compactor_it_(nullptr)</div>
-<div class="line"><a id="l00902" name="l00902"></a><span class="lineno">  902</span>{</div>
-<div class="line"><a id="l00903" name="l00903"></a><span class="lineno">  903</span>  skip_empty_levels();</div>
-<div class="line"><a id="l00904" name="l00904"></a><span class="lineno">  904</span>}</div>
-<div class="line"><a id="l00905" name="l00905"></a><span class="lineno">  905</span> </div>
-<div class="line"><a id="l00906" name="l00906"></a><span class="lineno">  906</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00907" name="l00907"></a><span class="lineno">  907</span><span class="keywordtype">void</span> req_sketch&lt;T, C, A&gt;::const_iterator::skip_empty_levels() {</div>
-<div class="line"><a id="l00908" name="l00908"></a><span class="lineno">  908</span>  <span class="keywordflow">while</span> (levels_it_ != levels_end_ &amp;&amp; (*levels_it_).get_num_items() == 0) ++levels_it_;</div>
-<div class="line"><a id="l00909" name="l00909"></a><span class="lineno">  909</span>  <span class="keywordflow">if</span> (levels_it_ != levels_end_) compactor_it_ = (*levels_it_).begin();</div>
-<div class="line"><a id="l00910" name="l00910"></a><span class="lineno">  910</span>}</div>
-<div class="line"><a id="l00911" name="l00911"></a><span class="lineno">  911</span> </div>
-<div class="line"><a id="l00912" name="l00912"></a><span class="lineno">  912</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00913" name="l00913"></a><span class="lineno">  913</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator++() -&gt; const_iterator&amp; {</div>
-<div class="line"><a id="l00914" name="l00914"></a><span class="lineno">  914</span>  ++compactor_it_;</div>
-<div class="line"><a id="l00915" name="l00915"></a><span class="lineno">  915</span>  <span class="keywordflow">if</span> (compactor_it_ == (*levels_it_).end()) {</div>
-<div class="line"><a id="l00916" name="l00916"></a><span class="lineno">  916</span>    ++levels_it_;</div>
-<div class="line"><a id="l00917" name="l00917"></a><span class="lineno">  917</span>    skip_empty_levels();</div>
-<div class="line"><a id="l00918" name="l00918"></a><span class="lineno">  918</span>  }</div>
-<div class="line"><a id="l00919" name="l00919"></a><span class="lineno">  919</span>  <span class="keywordflow">return</span> *<span class="keyword">this</span>;</div>
-<div class="line"><a id="l00920" name="l00920"></a><span class="lineno">  920</span>}</div>
-<div class="line"><a id="l00921" name="l00921"></a><span class="lineno">  921</span> </div>
-<div class="line"><a id="l00922" name="l00922"></a><span class="lineno">  922</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00923" name="l00923"></a><span class="lineno">  923</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator++(<span class="keywordtype">int</span>) -&gt; const_iterator&amp; {</div>
-<div class="line"><a id="l00924" name="l00924"></a><span class="lineno">  924</span>  const_iterator tmp(*<span class="keyword">this</span>);</div>
-<div class="line"><a id="l00925" name="l00925"></a><span class="lineno">  925</span>  operator++();</div>
-<div class="line"><a id="l00926" name="l00926"></a><span class="lineno">  926</span>  <span class="keywordflow">return</span> tmp;</div>
+<div class="line"><a id="l00881" name="l00881"></a><span class="lineno">  881</span>    AllocSortedView alloc(allocator_);</div>
+<div class="line"><a id="l00882" name="l00882"></a><span class="lineno">  882</span>    <span class="keyword">auto</span>* ptr = alloc.allocate(1);</div>
+<div class="line"><a id="l00883" name="l00883"></a><span class="lineno">  883</span>    <span class="keywordflow">try</span> {</div>
+<div class="line"><a id="l00884" name="l00884"></a><span class="lineno">  884</span>      sorted_view_ = <span class="keyword">new</span> (ptr) <a class="code hl_class" href="classdatasketches_1_1quantiles__sorted__view.html">quantiles_sorted_view&lt;T, C, A&gt;</a>(get_sorted_view());</div>
+<div class="line"><a id="l00885" name="l00885"></a><span class="lineno">  885</span>    } <span class="keywordflow">catch</span> (...) {</div>
+<div class="line"><a id="l00886" name="l00886"></a><span class="lineno">  886</span>      alloc.deallocate(ptr, 1);</div>
+<div class="line"><a id="l00887" name="l00887"></a><span class="lineno">  887</span>      <span class="keywordflow">throw</span>;</div>
+<div class="line"><a id="l00888" name="l00888"></a><span class="lineno">  888</span>    }</div>
+<div class="line"><a id="l00889" name="l00889"></a><span class="lineno">  889</span>  }</div>
+<div class="line"><a id="l00890" name="l00890"></a><span class="lineno">  890</span>}</div>
+<div class="line"><a id="l00891" name="l00891"></a><span class="lineno">  891</span> </div>
+<div class="line"><a id="l00892" name="l00892"></a><span class="lineno">  892</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00893" name="l00893"></a><span class="lineno">  893</span><span class="keywordtype">void</span> req_sketch&lt;T, C, A&gt;::reset_sorted_view() {</div>
+<div class="line"><a id="l00894" name="l00894"></a><span class="lineno">  894</span>  <span class="keywordflow">if</span> (sorted_view_ != <span class="keyword">nullptr</span>) {</div>
+<div class="line"><a id="l00895" name="l00895"></a><span class="lineno">  895</span>    sorted_view_-&gt;~quantiles_sorted_view();</div>
+<div class="line"><a id="l00896" name="l00896"></a><span class="lineno">  896</span>    <span class="keyword">using </span>AllocSortedView = <span class="keyword">typename</span> std::allocator_traits&lt;A&gt;::template rebind_alloc&lt;quantiles_sorted_view&lt;T, C, A&gt;&gt;;</div>
+<div class="line"><a id="l00897" name="l00897"></a><span class="lineno">  897</span>    AllocSortedView(allocator_).deallocate(sorted_view_, 1);</div>
+<div class="line"><a id="l00898" name="l00898"></a><span class="lineno">  898</span>    sorted_view_ = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l00899" name="l00899"></a><span class="lineno">  899</span>  }</div>
+<div class="line"><a id="l00900" name="l00900"></a><span class="lineno">  900</span>}</div>
+<div class="line"><a id="l00901" name="l00901"></a><span class="lineno">  901</span> </div>
+<div class="line"><a id="l00902" name="l00902"></a><span class="lineno">  902</span><span class="comment">// iterator</span></div>
+<div class="line"><a id="l00903" name="l00903"></a><span class="lineno">  903</span> </div>
+<div class="line"><a id="l00904" name="l00904"></a><span class="lineno">  904</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00905" name="l00905"></a><span class="lineno">  905</span>req_sketch&lt;T, C, A&gt;::const_iterator::const_iterator(LevelsIterator begin, LevelsIterator end):</div>
+<div class="line"><a id="l00906" name="l00906"></a><span class="lineno">  906</span>    levels_it_(begin),</div>
+<div class="line"><a id="l00907" name="l00907"></a><span class="lineno">  907</span>    levels_end_(end),</div>
+<div class="line"><a id="l00908" name="l00908"></a><span class="lineno">  908</span>    compactor_it_(nullptr)</div>
+<div class="line"><a id="l00909" name="l00909"></a><span class="lineno">  909</span>{</div>
+<div class="line"><a id="l00910" name="l00910"></a><span class="lineno">  910</span>  skip_empty_levels();</div>
+<div class="line"><a id="l00911" name="l00911"></a><span class="lineno">  911</span>}</div>
+<div class="line"><a id="l00912" name="l00912"></a><span class="lineno">  912</span> </div>
+<div class="line"><a id="l00913" name="l00913"></a><span class="lineno">  913</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00914" name="l00914"></a><span class="lineno">  914</span><span class="keywordtype">void</span> req_sketch&lt;T, C, A&gt;::const_iterator::skip_empty_levels() {</div>
+<div class="line"><a id="l00915" name="l00915"></a><span class="lineno">  915</span>  <span class="keywordflow">while</span> (levels_it_ != levels_end_ &amp;&amp; (*levels_it_).get_num_items() == 0) ++levels_it_;</div>
+<div class="line"><a id="l00916" name="l00916"></a><span class="lineno">  916</span>  <span class="keywordflow">if</span> (levels_it_ != levels_end_) compactor_it_ = (*levels_it_).begin();</div>
+<div class="line"><a id="l00917" name="l00917"></a><span class="lineno">  917</span>}</div>
+<div class="line"><a id="l00918" name="l00918"></a><span class="lineno">  918</span> </div>
+<div class="line"><a id="l00919" name="l00919"></a><span class="lineno">  919</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00920" name="l00920"></a><span class="lineno">  920</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator++() -&gt; const_iterator&amp; {</div>
+<div class="line"><a id="l00921" name="l00921"></a><span class="lineno">  921</span>  ++compactor_it_;</div>
+<div class="line"><a id="l00922" name="l00922"></a><span class="lineno">  922</span>  <span class="keywordflow">if</span> (compactor_it_ == (*levels_it_).end()) {</div>
+<div class="line"><a id="l00923" name="l00923"></a><span class="lineno">  923</span>    ++levels_it_;</div>
+<div class="line"><a id="l00924" name="l00924"></a><span class="lineno">  924</span>    skip_empty_levels();</div>
+<div class="line"><a id="l00925" name="l00925"></a><span class="lineno">  925</span>  }</div>
+<div class="line"><a id="l00926" name="l00926"></a><span class="lineno">  926</span>  <span class="keywordflow">return</span> *<span class="keyword">this</span>;</div>
 <div class="line"><a id="l00927" name="l00927"></a><span class="lineno">  927</span>}</div>
 <div class="line"><a id="l00928" name="l00928"></a><span class="lineno">  928</span> </div>
 <div class="line"><a id="l00929" name="l00929"></a><span class="lineno">  929</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00930" name="l00930"></a><span class="lineno">  930</span><span class="keywordtype">bool</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator==(<span class="keyword">const</span> const_iterator&amp; other)<span class="keyword"> const </span>{</div>
-<div class="line"><a id="l00931" name="l00931"></a><span class="lineno">  931</span>  <span class="keywordflow">if</span> (levels_it_ != other.levels_it_) <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
-<div class="line"><a id="l00932" name="l00932"></a><span class="lineno">  932</span>  <span class="keywordflow">if</span> (levels_it_ == levels_end_) <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
-<div class="line"><a id="l00933" name="l00933"></a><span class="lineno">  933</span>  <span class="keywordflow">return</span> compactor_it_ == other.compactor_it_;</div>
+<div class="line"><a id="l00930" name="l00930"></a><span class="lineno">  930</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator++(<span class="keywordtype">int</span>) -&gt; const_iterator&amp; {</div>
+<div class="line"><a id="l00931" name="l00931"></a><span class="lineno">  931</span>  const_iterator tmp(*<span class="keyword">this</span>);</div>
+<div class="line"><a id="l00932" name="l00932"></a><span class="lineno">  932</span>  operator++();</div>
+<div class="line"><a id="l00933" name="l00933"></a><span class="lineno">  933</span>  <span class="keywordflow">return</span> tmp;</div>
 <div class="line"><a id="l00934" name="l00934"></a><span class="lineno">  934</span>}</div>
 <div class="line"><a id="l00935" name="l00935"></a><span class="lineno">  935</span> </div>
 <div class="line"><a id="l00936" name="l00936"></a><span class="lineno">  936</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00937" name="l00937"></a><span class="lineno">  937</span><span class="keywordtype">bool</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator!=(<span class="keyword">const</span> const_iterator&amp; other)<span class="keyword"> const </span>{</div>
-<div class="line"><a id="l00938" name="l00938"></a><span class="lineno">  938</span>  <span class="keywordflow">return</span> !operator==(other);</div>
-<div class="line"><a id="l00939" name="l00939"></a><span class="lineno">  939</span>}</div>
-<div class="line"><a id="l00940" name="l00940"></a><span class="lineno">  940</span> </div>
-<div class="line"><a id="l00941" name="l00941"></a><span class="lineno">  941</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00942" name="l00942"></a><span class="lineno">  942</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator*() const -&gt; reference {</div>
-<div class="line"><a id="l00943" name="l00943"></a><span class="lineno">  943</span>  <span class="keywordflow">return</span> value_type(*compactor_it_, 1ULL &lt;&lt; (*levels_it_).get_lg_weight());</div>
-<div class="line"><a id="l00944" name="l00944"></a><span class="lineno">  944</span>}</div>
-<div class="line"><a id="l00945" name="l00945"></a><span class="lineno">  945</span> </div>
-<div class="line"><a id="l00946" name="l00946"></a><span class="lineno">  946</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00947" name="l00947"></a><span class="lineno">  947</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator-&gt;() const -&gt; pointer {</div>
-<div class="line"><a id="l00948" name="l00948"></a><span class="lineno">  948</span>  <span class="keywordflow">return</span> **<span class="keyword">this</span>;</div>
-<div class="line"><a id="l00949" name="l00949"></a><span class="lineno">  949</span>}</div>
-<div class="line"><a id="l00950" name="l00950"></a><span class="lineno">  950</span> </div>
-<div class="line"><a id="l00951" name="l00951"></a><span class="lineno">  951</span>} <span class="comment">/* namespace datasketches */</span></div>
+<div class="line"><a id="l00937" name="l00937"></a><span class="lineno">  937</span><span class="keywordtype">bool</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator==(<span class="keyword">const</span> const_iterator&amp; other)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00938" name="l00938"></a><span class="lineno">  938</span>  <span class="keywordflow">if</span> (levels_it_ != other.levels_it_) <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00939" name="l00939"></a><span class="lineno">  939</span>  <span class="keywordflow">if</span> (levels_it_ == levels_end_) <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00940" name="l00940"></a><span class="lineno">  940</span>  <span class="keywordflow">return</span> compactor_it_ == other.compactor_it_;</div>
+<div class="line"><a id="l00941" name="l00941"></a><span class="lineno">  941</span>}</div>
+<div class="line"><a id="l00942" name="l00942"></a><span class="lineno">  942</span> </div>
+<div class="line"><a id="l00943" name="l00943"></a><span class="lineno">  943</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00944" name="l00944"></a><span class="lineno">  944</span><span class="keywordtype">bool</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator!=(<span class="keyword">const</span> const_iterator&amp; other)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00945" name="l00945"></a><span class="lineno">  945</span>  <span class="keywordflow">return</span> !operator==(other);</div>
+<div class="line"><a id="l00946" name="l00946"></a><span class="lineno">  946</span>}</div>
+<div class="line"><a id="l00947" name="l00947"></a><span class="lineno">  947</span> </div>
+<div class="line"><a id="l00948" name="l00948"></a><span class="lineno">  948</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00949" name="l00949"></a><span class="lineno">  949</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator*() const -&gt; reference {</div>
+<div class="line"><a id="l00950" name="l00950"></a><span class="lineno">  950</span>  <span class="keywordflow">return</span> value_type(*compactor_it_, 1ULL &lt;&lt; (*levels_it_).get_lg_weight());</div>
+<div class="line"><a id="l00951" name="l00951"></a><span class="lineno">  951</span>}</div>
 <div class="line"><a id="l00952" name="l00952"></a><span class="lineno">  952</span> </div>
-<div class="line"><a id="l00953" name="l00953"></a><span class="lineno">  953</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00953" name="l00953"></a><span class="lineno">  953</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> C, <span class="keyword">typename</span> A&gt;</div>
+<div class="line"><a id="l00954" name="l00954"></a><span class="lineno">  954</span><span class="keyword">auto</span> req_sketch&lt;T, C, A&gt;::const_iterator::operator-&gt;() const -&gt; pointer {</div>
+<div class="line"><a id="l00955" name="l00955"></a><span class="lineno">  955</span>  <span class="keywordflow">return</span> **<span class="keyword">this</span>;</div>
+<div class="line"><a id="l00956" name="l00956"></a><span class="lineno">  956</span>}</div>
+<div class="line"><a id="l00957" name="l00957"></a><span class="lineno">  957</span> </div>
+<div class="line"><a id="l00958" name="l00958"></a><span class="lineno">  958</span>} <span class="comment">/* namespace datasketches */</span></div>
+<div class="line"><a id="l00959" name="l00959"></a><span class="lineno">  959</span> </div>
+<div class="line"><a id="l00960" name="l00960"></a><span class="lineno">  960</span><span class="preprocessor">#endif</span></div>
 <div class="ttc" id="aclassdatasketches_1_1quantiles__sorted__view_html"><div class="ttname"><a href="classdatasketches_1_1quantiles__sorted__view.html">datasketches::quantiles_sorted_view</a></div><div class="ttdoc">Sorted view for quantiles sketches (REQ, KLL and Quantiles).</div><div class="ttdef"><b>Definition</b> quantiles_sorted_view.hpp:40</div></div>
 <div class="ttc" id="aclassdatasketches_1_1req__sketch_html"><div class="ttname"><a href="classdatasketches_1_1req__sketch.html">datasketches::req_sketch</a></div><div class="ttdoc">Relative Error Quantiles Sketch.</div><div class="ttdef"><b>Definition</b> req_sketch.hpp:91</div></div>
 <div class="ttc" id="aclassdatasketches_1_1req__sketch_html_a0754e2def4850bd8bf73f69b6f476973"><div class="ttname"><a href="classdatasketches_1_1req__sketch.html#a0754e2def4850bd8bf73f69b6f476973">datasketches::req_sketch::reserve</a></div><div class="ttdeci">void reserve()</div><div class="ttdoc">Allocates storage for items now, rather than on the first update or merge.</div><div class="ttdef"><b>Definition</b> req_sketch_impl.hpp:255</div></div>
