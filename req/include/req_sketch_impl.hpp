@@ -878,7 +878,8 @@ template<typename T, typename C, typename A>
 void req_sketch<T, C, A>::setup_sorted_view() const {
   if (sorted_view_ == nullptr) {
     using AllocSortedView = typename std::allocator_traits<A>::template rebind_alloc<quantiles_sorted_view<T, C, A>>;
-    sorted_view_ = new (AllocSortedView(allocator_).allocate(1)) quantiles_sorted_view<T, C, A>(get_sorted_view());
+    auto view = get_sorted_view();
+    sorted_view_ = new (AllocSortedView(allocator_).allocate(1)) quantiles_sorted_view<T, C, A>(std::move(view));
   }
 }
 
