@@ -303,6 +303,9 @@ public:
    *
    * <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.
    *
+   * <p>For non-arithmetic types, the returned reference refers to an item of this sketch, so it
+   * must not be used after this sketch is updated, merged, assigned to, moved or destroyed.
+   *
    * @param rank the specified normalized rank in the hypothetical sorted stream.
    * @param inclusive if true the weight of the given item is included into the rank.
    * Otherwise the rank equals the sum of the weights of all items that are less than the given item
@@ -476,6 +479,9 @@ public:
   /**
    * Iterator pointing to the first item in the sketch.
    * If the sketch is empty, the returned iterator must not be dereferenced or incremented.
+   * The iterator keeps a copy of the items, which its own copies share. So it is not affected by
+   * later queries or updates of this sketch. A reference to an item, obtained from the iterator,
+   * is valid until the iterator and all its copies are destroyed or assigned to.
    * @return iterator pointing to the first item in the sketch
    */
   const_iterator begin() const;
@@ -489,7 +495,9 @@ public:
   const_iterator end() const;
 
   /**
-   * Gets the sorted view of this sketch
+   * Gets the sorted view of this sketch.
+   * For non-arithmetic types, the view refers to the items of this sketch, so it must not be used
+   * after this sketch is updated, merged, assigned to, moved or destroyed.
    * @return the sorted view of this sketch
    */
   quantiles_sorted_view<T, Comparator, Allocator> get_sorted_view() const;
@@ -592,6 +600,8 @@ private:
   static void check_header_validity(uint8_t preamble_longs, uint8_t flags_byte, uint8_t serial_version);
   static void check_family_id(uint8_t family_id);
 
+  bool is_min_retained() const;
+
   static uint32_t compute_retained_items(uint16_t k, uint64_t n);
   static uint32_t compute_base_buffer_items(uint16_t k, uint64_t n);
   static uint64_t compute_bit_pattern(uint16_t k, uint64_t n);
@@ -651,7 +661,7 @@ public:
   using reference = const value_type;
 
   const_iterator& operator++();
-  const_iterator& operator++(int);
+  const_iterator operator++(int);
   bool operator==(const const_iterator& other) const;
   bool operator!=(const const_iterator& other) const;
   reference operator*() const;
@@ -660,15 +670,21 @@ private:
   friend class quantiles_sketch<T, C, A>;
   using Level = std::vector<T, A>;
   using AllocLevel = typename std::allocator_traits<A>::template rebind_alloc<Level>;
-  Level base_buffer_;
-  std::vector<Level, AllocLevel> levels_;
+  using VectorLevels = std::vector<Level, AllocLevel>;
+  // a copy, because a query can sort the base buffer of the sketch
+  struct items {
+    Level base_buffer;
+    VectorLevels levels;
+    items(const Level& bb, const VectorLevels& lv): base_buffer(bb), levels(lv) {}
+  };
+  std::shared_ptr<const items> items_; // not set in the end iterator
   int level_;
   uint32_t index_;
   uint32_t bb_count_;
   uint64_t bit_pattern_;
   uint64_t weight_;
   uint16_t k_;
-  const_iterator(const Level& base_buffer, const std::vector<Level, AllocLevel>& levels, uint16_t k, uint64_t n, bool is_end);
+  const_iterator(const Level& base_buffer, const VectorLevels& levels, uint16_t k, uint64_t n, bool is_end);
 };
 
 } /* namespace datasketches */

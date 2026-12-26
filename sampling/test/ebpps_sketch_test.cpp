@@ -18,6 +18,7 @@
  */
 
 #include <ebpps_sketch.hpp>
+#include <postfix_increment_check.hpp>
 
 #include <catch2/catch.hpp>
 
@@ -481,6 +482,19 @@ TEST_CASE("ebpps sketch: a sample with only a partial item round trips", "[ebpps
   sk2.serialize(ss);
   const auto sk3 = ebpps_sketch<int>::deserialize(ss);
   REQUIRE(sk3.get_c() == c);
+}
+
+TEST_CASE("ebpps sketch: postfix increment of an iterator", "[ebpps_sketch]") {
+  const int n = GENERATE(1, 10, 1000);
+  ebpps_sketch<std::string> sk(10);
+  for (int i = 0; i < n; ++i) {
+    sk.update("a string that is too long to be stored inline " + std::to_string(i), 1.0 + i % 3);
+  }
+  // each call of begin() decides at random if it includes the partial item
+  const auto begin = sk.begin();
+  size_t num = 0;
+  for (auto it = begin; it != sk.end(); ++it) ++num;
+  check_postfix_increment(begin, sk.end(), num);
 }
 
 }
