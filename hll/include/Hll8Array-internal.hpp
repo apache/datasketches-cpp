@@ -128,7 +128,7 @@ void Hll8Array<A>::mergeHll(const HllArray<A>& src) {
     } else if (src.getTgtHllType() == target_hll_type::HLL_6) {
       const uint8_t* src_data = src.getHllArray().data();
       uint8_t* data = this->hllByteArr_.data();
-      const size_t src_k = 1 << src.getLgConfigK();
+      const uint32_t src_k = 1 << src.getLgConfigK();
       const size_t num_groups = src_k / 4;
       for (size_t g = 0; g < num_groups; ++g) {
         const size_t i = 4 * g;
