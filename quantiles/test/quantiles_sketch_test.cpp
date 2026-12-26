@@ -1195,6 +1195,32 @@ TEST_CASE("quantiles sketch: sorted view of an empty sketch is empty", "[quantil
   REQUIRE(sketch.get_sorted_view().size() == 0);
 }
 
+TEST_CASE("quantiles sketch: an iterator is not affected by queries or changes of the sketch", "[quantiles_sketch]") {
+  const int n = GENERATE(10, 32, 1000); // exact mode, an empty base buffer, estimation mode
+  const int action = GENERATE(0, 1, 2, 3, 4);
+  CAPTURE(n, action);
+  std::unique_ptr<quantiles_sketch<std::string>> sketch(new quantiles_sketch<std::string>(16));
+  // in descending order, so that sorting the base buffer moves its items
+  for (int i = n; i > 0; --i) sketch->update("a string that is too long to be stored inline " + std::to_string(i));
+  std::vector<std::pair<std::string, uint64_t>> expected;
+  for (const auto pair: *sketch) expected.emplace_back(pair.first, pair.second);
+  REQUIRE(expected.size() == sketch->get_num_retained());
+
+  std::vector<std::pair<std::string, uint64_t>> actual;
+  const auto end = sketch->end();
+  for (auto it = sketch->begin(); it != end; ++it) {
+    if (actual.size() == 2) {
+      if (action == 0) sketch->get_rank("b");
+      if (action == 1) sketch->get_sorted_view();
+      if (action == 2) sketch->serialize();
+      if (action == 3) for (int i = 0; i < 100; ++i) sketch->update("b");
+      if (action == 4) sketch.reset();
+    }
+    actual.emplace_back((*it).first, it->second);
+  }
+  REQUIRE(actual == expected);
+}
+
 TEST_CASE("quantiles sketch: postfix increment of an iterator", "[quantiles_sketch]") {
   const int n = GENERATE(1, 10, 1000); // exact and estimation mode
   quantiles_sketch<float> sketch(16);

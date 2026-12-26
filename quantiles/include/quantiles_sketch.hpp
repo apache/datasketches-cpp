@@ -479,8 +479,9 @@ public:
   /**
    * Iterator pointing to the first item in the sketch.
    * If the sketch is empty, the returned iterator must not be dereferenced or incremented.
-   * The iterator refers to the items of this sketch, so it must not be used after this sketch
-   * is updated, merged, assigned to, moved or destroyed.
+   * The iterator keeps a copy of the items, which its own copies share. So it is not affected by
+   * later queries or updates of this sketch. A reference to an item, obtained from the iterator,
+   * is valid until the iterator and all its copies are destroyed or assigned to.
    * @return iterator pointing to the first item in the sketch
    */
   const_iterator begin() const;
@@ -669,15 +670,21 @@ private:
   friend class quantiles_sketch<T, C, A>;
   using Level = std::vector<T, A>;
   using AllocLevel = typename std::allocator_traits<A>::template rebind_alloc<Level>;
-  const Level* base_buffer_;
-  const std::vector<Level, AllocLevel>* levels_;
+  using VectorLevels = std::vector<Level, AllocLevel>;
+  // a copy, because a query can sort the base buffer of the sketch
+  struct items {
+    Level base_buffer;
+    VectorLevels levels;
+    items(const Level& bb, const VectorLevels& lv): base_buffer(bb), levels(lv) {}
+  };
+  std::shared_ptr<const items> items_; // not set in the end iterator
   int level_;
   uint32_t index_;
   uint32_t bb_count_;
   uint64_t bit_pattern_;
   uint64_t weight_;
   uint16_t k_;
-  const_iterator(const Level& base_buffer, const std::vector<Level, AllocLevel>& levels, uint16_t k, uint64_t n, bool is_end);
+  const_iterator(const Level& base_buffer, const VectorLevels& levels, uint16_t k, uint64_t n, bool is_end);
 };
 
 } /* namespace datasketches */
