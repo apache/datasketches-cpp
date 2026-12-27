@@ -68,7 +68,16 @@ CouponList<A>* CouponList<A>::copyAs(target_hll_type tgtHllType) const {
 }
 
 template<typename A>
-void CouponList<A>::checkListCoupons(const uint32_t* coupons, uint32_t couponCount) {
+void CouponList<A>::packAndCheckCoupons(vector_int& coupons, uint32_t couponCount) {
+  // An updatable image written by Java can have empty slots between the coupons.
+  // An update stops at the first empty slot, so the coupons must be at the front.
+  const auto end = std::remove(coupons.begin(), coupons.end(), hll_constants::EMPTY);
+  std::fill(end, coupons.end(), hll_constants::EMPTY);
+  const uint32_t occupied = static_cast<uint32_t>(end - coupons.begin());
+  if (occupied != couponCount) {
+    throw std::invalid_argument("CouponList count does not match the number of occupied slots: "
+        + std::to_string(couponCount) + " vs " + std::to_string(occupied));
+  }
   for (uint32_t i = 0; i < couponCount; ++i) {
     if (HllUtil<A>::getValue(coupons[i]) == 0) {
       throw std::invalid_argument("CouponList contains a coupon with no value");
@@ -133,9 +142,8 @@ CouponList<A>* CouponList<A>::newList(const void* bytes, size_t len, const A& al
   sketch->putOutOfOrderFlag(oooFlag); // should always be false for LIST
 
   if (!emptyFlag) {
-    // only need to read valid coupons, unlike in stream case
-    std::memcpy(sketch->coupons_.data(), data + hll_constants::LIST_INT_ARR_START, couponCount * sizeof(uint32_t));
-    checkListCoupons(sketch->coupons_.data(), couponCount);
+    std::memcpy(sketch->coupons_.data(), data + hll_constants::LIST_INT_ARR_START, couponsInArray * sizeof(uint32_t));
+    packAndCheckCoupons(sketch->coupons_, couponCount);
   }
 
   return ptr.release();
@@ -189,13 +197,13 @@ CouponList<A>* CouponList<A>::newList(std::istream& is, const A& allocator) {
   if (!emptyFlag) {
     // For stream processing, need to read entire number written to stream so read
     // pointer ends up set correctly.
-    // If not compact, still need to read empty items even though in order.
+    // If not compact, this includes the empty slots.
     const uint32_t numToRead = (compact ? couponCount : static_cast<uint32_t>(sketch->coupons_.size()));
     read(is, sketch->coupons_.data(), numToRead * sizeof(uint32_t));
   }
 
   if (!is.good()) { throw std::runtime_error("error reading from std::istream"); }
-  if (!emptyFlag) checkListCoupons(sketch->coupons_.data(), couponCount);
+  if (!emptyFlag) packAndCheckCoupons(sketch->coupons_, couponCount);
 
   return ptr.release();
 }
