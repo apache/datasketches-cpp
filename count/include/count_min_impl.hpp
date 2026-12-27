@@ -233,8 +233,7 @@ W count_min_sketch<W,A>::get_upper_bound(const std::string& item) const {
 
 template<typename W, typename A>
 W count_min_sketch<W,A>::get_upper_bound(const void* item, size_t size) const {
-  if (size == 0) { return 0; } // empty items are not inserted into the sketch
-  return static_cast<W>(get_estimate(item, size) + get_relative_error() * get_total_weight());
+  return get_estimate(item, size);
 }
 
 template<typename W, typename A>
@@ -251,8 +250,13 @@ W count_min_sketch<W,A>::get_lower_bound(const std::string& item) const {
 
 template<typename W, typename A>
 W count_min_sketch<W,A>::get_lower_bound(const void* item, size_t size) const {
-  if (size == 0) { return 0; } // empty items are not inserted into the sketch
-  return get_estimate(item, size);
+  const W estimate = get_estimate(item, size);
+  const W total_weight = get_total_weight();
+  if (is_nonpositive(estimate, std::is_unsigned<W>()) || is_nonpositive(total_weight, std::is_unsigned<W>())) {
+    return estimate;
+  }
+  const W error = static_cast<W>(get_relative_error() * static_cast<double>(total_weight));
+  return estimate > error ? static_cast<W>(estimate - error) : static_cast<W>(0);
 }
 
 template<typename W, typename A>

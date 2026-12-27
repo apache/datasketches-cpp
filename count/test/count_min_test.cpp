@@ -18,6 +18,7 @@
  */
 
 #include <catch2/catch.hpp>
+#include <cmath>
 #include <vector>
 #include <cstring>
 #include <sstream>
@@ -101,8 +102,8 @@ TEST_CASE("CM one update: uint64_t") {
     c.update(x, static_cast<uint64_t>(w1));
     REQUIRE(c.get_estimate(x) == inserted_weight);
     REQUIRE(c.get_total_weight() == inserted_weight);
-    REQUIRE(c.get_estimate(x) <= c.get_upper_bound(x));
-    REQUIRE(c.get_estimate(x) >= c.get_lower_bound(x));
+    REQUIRE(c.get_upper_bound(x) == c.get_estimate(x));
+    REQUIRE(c.get_lower_bound(x) <= c.get_estimate(x));
 }
 
 TEST_CASE("CM frequency cancellation") {
@@ -141,9 +142,56 @@ TEST_CASE("CM frequency estimates") {
       uint64_t est = c.get_estimate(i);
       uint64_t upp = c.get_upper_bound(i);
       uint64_t low = c.get_lower_bound(i);
-      REQUIRE(est <= upp);
-      REQUIRE(est >= low);
+      REQUIRE(upp == est);
+      REQUIRE(est >= frequencies[i]);
+      REQUIRE(low <= est);
     }
+}
+
+TEST_CASE("CM bounds under collisions") {
+  const uint64_t NUM_KEYS = 10000;
+  const auto frequency = [](uint64_t key) -> uint64_t { return key % 1000 == 0 ? 1000 : 1; };
+  count_min_sketch<uint64_t> sketch(5, 128);
+  count_min_sketch<int64_t> signed_sketch(5, 128);
+  for (uint64_t key = 0; key < NUM_KEYS; ++key) {
+    sketch.update(key, frequency(key));
+    signed_sketch.update(key, static_cast<int64_t>(frequency(key)));
+  }
+
+  uint64_t misses = 0;
+  for (uint64_t key = 0; key < NUM_KEYS; ++key) {
+    const auto freq = frequency(key);
+    const auto estimate = sketch.get_estimate(key);
+    const auto upper = sketch.get_upper_bound(key);
+    const auto lower = sketch.get_lower_bound(key);
+    REQUIRE(estimate >= freq);
+    REQUIRE(upper == estimate);
+    REQUIRE(signed_sketch.get_estimate(key) == static_cast<int64_t>(estimate));
+    REQUIRE(signed_sketch.get_upper_bound(key) == static_cast<int64_t>(upper));
+    REQUIRE(signed_sketch.get_lower_bound(key) == static_cast<int64_t>(lower));
+    REQUIRE(signed_sketch.get_lower_bound(key) >= 0);
+    if (freq == 1000) REQUIRE(lower >= 500);
+    if (lower > freq) ++misses;
+  }
+  REQUIRE(static_cast<double>(misses) <= NUM_KEYS * std::exp(-5.0));
+
+  count_min_sketch<int64_t> negative(5, 128);
+  const int64_t key = 1;
+  negative.update(key, -10);
+  REQUIRE(negative.get_estimate(key) == -10);
+  REQUIRE(negative.get_lower_bound(key) == -10);
+  REQUIRE(negative.get_upper_bound(key) == -10);
+
+  count_min_sketch<double> fractional(5, 128);
+  fractional.update(key, 10.5);
+  REQUIRE(fractional.get_estimate(key) == 10.5);
+  REQUIRE(fractional.get_lower_bound(key) == Approx(10.5 - fractional.get_relative_error() * 10.5));
+  REQUIRE(fractional.get_upper_bound(key) == fractional.get_estimate(key));
+
+  const int64_t absent = 2;
+  REQUIRE(fractional.get_estimate(absent) == 0);
+  REQUIRE(fractional.get_lower_bound(absent) == 0);
+  REQUIRE(fractional.get_upper_bound(absent) == 0);
 }
 
 TEST_CASE("CM merge - reject", "[reject cases]") {
@@ -191,8 +239,9 @@ TEST_CASE("CM merge - pass", "[acceptable cases]") {
 
     // Estimator checks.
     for (auto x: data) {
-      REQUIRE(s.get_estimate(x) <= s.get_upper_bound(x));
-      REQUIRE(s.get_estimate(x) <= 2); // True frequency x == 2 for all x.
+      REQUIRE(s.get_estimate(x) >= 2);
+      REQUIRE(s.get_upper_bound(x) == s.get_estimate(x));
+      REQUIRE(s.get_lower_bound(x) <= 2);
     }
   }
 
