@@ -111,7 +111,9 @@ public:
    * `relative_error` guarantee that never overestimates the weights but may underestimate the weights
    * by 5% of the total weight in the sketch.
    * @return the number of hash buckets at every level of the
-   * sketch required in order to obtain the specified relative error.
+   * sketch required in order to obtain the specified relative error. If that number does not fit in
+   * uint32_t (for example, when relative_error = 0), the maximum uint32_t value is returned,
+   * which is more than the constructor accepts.
    * [1] - Section 3 ``Data Structure'', page 6.
    */
   static uint32_t suggest_num_buckets(double relative_error);

@@ -109,10 +109,12 @@ uint32_t count_min_sketch<W,A>::suggest_num_buckets(double relative_error) {
    * Function to help users select a number of buckets for a given error.
    * TODO: Change this when we use only power of 2 buckets.
    */
-  if (relative_error < 0.) {
+  if (!(relative_error >= 0.)) { // also rejects NaN
     throw std::invalid_argument("Relative error must be at least 0.");
   }
-  return static_cast<uint32_t>(ceil(exp(1.0) / relative_error));
+  constexpr uint32_t max_num_buckets = std::numeric_limits<uint32_t>::max();
+  if (relative_error == 0.) return max_num_buckets; // no finite number of buckets is enough
+  return static_cast<uint32_t>(std::min(ceil(exp(1.0) / relative_error), static_cast<double>(max_num_buckets)));
 }
 
 template<typename W, typename A>
