@@ -628,6 +628,30 @@ static void check_reverse_iteration(const std::vector<T>& items) {
   REQUIRE(it == end);
 }
 
+template<typename T>
+static void check_iterator_requirements(const std::vector<T>& items) {
+  auto view = quantiles_sorted_view<T, std::less<T>, std::allocator<T>>(3, std::less<T>(), std::allocator<T>());
+  view.add(items.begin(), items.end(), 2);
+  view.convert_to_cummulative();
+  using iterator = decltype(view.begin());
+  static_assert(std::is_default_constructible<iterator>::value, "must be default constructible");
+  static_assert(std::is_same<typename iterator::iterator_concept, std::random_access_iterator_tag>::value,
+      "must not be the contiguous tag of the base class");
+#if defined(__cpp_lib_concepts)
+  static_assert(std::random_access_iterator<iterator>, "must be a random access iterator");
+#endif
+  REQUIRE(std::distance(view.begin(), view.end()) == 3);
+  REQUIRE((*std::next(view.begin(), 2)).first == items[2]);
+  REQUIRE((*std::prev(view.end())).first == items[2]);
+  const std::vector<std::pair<T, uint64_t>> copy(view.begin(), view.end());
+  REQUIRE(copy == std::vector<std::pair<T, uint64_t>>({{items[0], 2}, {items[1], 4}, {items[2], 6}}));
+}
+
+TEST_CASE("iterator requirements", "sorted view") {
+  check_iterator_requirements<float>({1, 2, 3});
+  check_iterator_requirements<std::string>({"a", "b", "c"});
+}
+
 TEST_CASE("reverse iteration", "sorted view") {
   check_reverse_iteration<float>({1, 2, 3});
   check_reverse_iteration<std::string>({"a", "b", "c"});

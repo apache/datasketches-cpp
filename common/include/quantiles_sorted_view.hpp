@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <cmath>
+#include <iterator>
 
 #include "common_defs.hpp"
 
@@ -227,6 +228,10 @@ public:
   using difference_type = typename Base::difference_type;
   using pointer = typename std::conditional<std::is_arithmetic<T>::value, const value_type*, const return_value_holder<value_type>>::type;
   using reference = typename std::conditional<std::is_arithmetic<T>::value, const value_type&, const value_type>::type;
+  // the base class may claim to be contiguous in C++20, which is wrong for entries built on the fly
+  using iterator_concept = std::random_access_iterator_tag;
+
+  const_iterator() = default;
 
   template<typename TT = T, typename std::enable_if<std::is_arithmetic<TT>::value, int>::type = 0>
   reference operator*() const {
