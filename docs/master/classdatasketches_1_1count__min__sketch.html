@@ -362,7 +362,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the number of hash buckets at every level of the sketch required in order to obtain the specified relative error. [1] - Section 3 ``Data Structure'', page 6. */ static uint32_t suggest_num_buckets(double relative_error);</dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>the number of hash buckets at every level of the sketch required in order to obtain the specified relative error, but at most 2^30 - 1 (for example, when relative_error = 0), which is the most that the constructor accepts, with 1 hash function. [1] - Section 3 ``Data Structure'', page 6. */ static uint32_t suggest_num_buckets(double relative_error);</dd></dl>
 <p>/** Suggests the number of hash functions required to achieve the given confidence </p><dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">confidence</td><td>the desired confidence with which estimates should be correct. For example, with 95% confidence, frequency estimates satisfy the <span class="tt">relative_error</span> guarantee. </td></tr>
