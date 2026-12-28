@@ -217,7 +217,7 @@ $(function() {
 <div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span><span class="comment">   * e.g. confidence = 1 - failure probability</span></div>
 <div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span><span class="comment">   * failure probability == delta in the literature.</span></div>
 <div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span><span class="comment">   */</span></div>
-<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span>  <span class="keywordflow">if</span> (confidence &lt; 0. || confidence &gt; 1.0) {</div>
+<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span>  <span class="keywordflow">if</span> (confidence &lt; 0. || confidence &gt; 1.0 || std::isnan(confidence)) {</div>
 <div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span>    <span class="keywordflow">throw</span> std::invalid_argument(<span class="stringliteral">&quot;Confidence must be between 0 and 1.0 (inclusive).&quot;</span>);</div>
 <div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span>  }</div>
 <div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span>  <span class="keywordflow">if</span> (confidence == 1.0) <span class="keywordflow">return</span> MAX_NUM_HASHES; <span class="comment">// no finite number of hashes is enough</span></div>
