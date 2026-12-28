@@ -358,7 +358,7 @@ template&lt;typename W, typename A&gt; </div>
 <p>Suggests the number of buckets required to achieve the given relative error. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
-    <tr><td class="paramname">relative_error</td><td>the desired accuracy within which estimates should lie. For example, when relative_error = 0.05, then the returned frequency estimates satisfy the <span class="tt">relative_error</span> guarantee that never overestimates the weights but may underestimate the weights by 5% of the total weight in the sketch. </td></tr>
+    <tr><td class="paramname">relative_error</td><td>the desired accuracy within which estimates should lie. For nonnegative net item frequencies, estimates never underestimate the weights. With the configured confidence, the overestimate is at most <span class="tt">relative_error</span> times the total weight in the sketch. </td></tr>
   </table>
   </dd>
 </dl>
@@ -465,7 +465,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the estimated frequency of the item denoted f_est satisfying f_true - relative_error*_total_weight &lt;= f_est &lt;= f_true </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>the estimated frequency <span class="tt">f_est</span>. For nonnegative net item frequencies, <span class="tt">f_true &lt;= f_est &lt;= f_true + relative_error * _total_weight</span> with probability at least <span class="tt">1 - e^-num_hashes</span>. </dd></dl>
 
 </div>
 </div>
@@ -498,7 +498,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the upper bound on the true frequency of the item f_true &lt;= f_est + relative_error*_total_weight </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters, so the estimate is a deterministic upper bound (<span class="tt">f_true &lt;= f_est</span>). Streams with negative net item frequencies have no guaranteed upper bound. </dd></dl>
 
 </div>
 </div>
@@ -526,7 +526,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the upper bound on the true frequency of the item f_true &lt;= f_est + relative_error*_total_weight </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters, so the estimate is a deterministic upper bound (<span class="tt">f_true &lt;= f_est</span>). Streams with negative net item frequencies have no guaranteed upper bound. </dd></dl>
 
 </div>
 </div>
@@ -554,7 +554,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the upper bound on the true frequency of the item f_true &lt;= f_est + relative_error*_total_weight </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters, so the estimate is a deterministic upper bound (<span class="tt">f_true &lt;= f_est</span>). Streams with negative net item frequencies have no guaranteed upper bound. </dd></dl>
 
 </div>
 </div>
@@ -582,7 +582,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the upper bound on the true frequency of the item f_true &lt;= f_est + relative_error*_total_weight </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters, so the estimate is a deterministic upper bound (<span class="tt">f_true &lt;= f_est</span>). Streams with negative net item frequencies have no guaranteed upper bound. </dd></dl>
 
 </div>
 </div>
@@ -615,7 +615,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the lower bound for the query result, f_est, on the true frequency, f_est of the item f_true - relative_error*_total_weight &lt;= f_est </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><span class="tt">max(0, f_est - error)</span> where <span class="tt">error = static_cast&lt;W&gt;(relative_error * _total_weight)</span>. For nonnegative net item frequencies, this is a lower bound with probability at least <span class="tt">1 - e^-num_hashes</span>. Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound. </dd></dl>
 
 </div>
 </div>
@@ -643,7 +643,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the lower bound for the query result, f_est, on the true frequency, f_est of the item f_true - relative_error*_total_weight &lt;= f_est </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><span class="tt">max(0, f_est - error)</span> where <span class="tt">error = static_cast&lt;W&gt;(relative_error * _total_weight)</span>. For nonnegative net item frequencies, this is a lower bound with probability at least <span class="tt">1 - e^-num_hashes</span>. Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound. </dd></dl>
 
 </div>
 </div>
@@ -671,7 +671,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the lower bound for the query result, f_est, on the true frequency, f_est of the item f_true - relative_error*_total_weight &lt;= f_est </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><span class="tt">max(0, f_est - error)</span> where <span class="tt">error = static_cast&lt;W&gt;(relative_error * _total_weight)</span>. For nonnegative net item frequencies, this is a lower bound with probability at least <span class="tt">1 - e^-num_hashes</span>. Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound. </dd></dl>
 
 </div>
 </div>
@@ -699,7 +699,7 @@ template&lt;typename W, typename A&gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>the lower bound for the query result, f_est, on the true frequency, f_est of the item f_true - relative_error*_total_weight &lt;= f_est </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd><span class="tt">max(0, f_est - error)</span> where <span class="tt">error = static_cast&lt;W&gt;(relative_error * _total_weight)</span>. For nonnegative net item frequencies, this is a lower bound with probability at least <span class="tt">1 - e^-num_hashes</span>. Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound. </dd></dl>
 
 </div>
 </div>
