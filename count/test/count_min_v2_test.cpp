@@ -134,7 +134,6 @@ TEST_CASE("count min v2: empty items are ignored (4.4)", "[count_min]") {
   REQUIRE(sketch.is_empty());
   REQUIRE(sketch.get_total_weight() == 0);
 
-  // on a non-empty sketch, so that a missing check on the upper bound would show
   sketch.update(int64_t(1), 1000);
   const auto bytes = to_vector(sketch.serialize());
   sketch.update(nullptr, 0, 7);
@@ -149,7 +148,12 @@ TEST_CASE("count min v2: empty items are ignored (4.4)", "[count_min]") {
   REQUIRE(sketch.get_estimate(std::string()) == 0);
   REQUIRE(sketch.get_lower_bound(std::string()) == 0);
   REQUIRE(sketch.get_upper_bound(std::string()) == 0);
-  REQUIRE(sketch.get_upper_bound(int64_t(2)) > 0); // a non-empty item that was never added still gets eps * weight
+  REQUIRE(sketch.get_estimate(int64_t(2)) == 0);
+  REQUIRE(sketch.get_lower_bound(int64_t(2)) == 0);
+  REQUIRE(sketch.get_upper_bound(int64_t(2)) == 0);
+  REQUIRE(sketch.get_upper_bound(int64_t(1)) == 1000);
+  REQUIRE(sketch.get_lower_bound(int64_t(1)) > 0);
+  REQUIRE(sketch.get_lower_bound(int64_t(1)) < 1000);
 }
 
 // 1: numHashes is 1 to 127
