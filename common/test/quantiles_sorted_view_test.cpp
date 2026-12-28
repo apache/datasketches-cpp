@@ -587,6 +587,26 @@ TEST_CASE("include only min", "sorted view") {
   REQUIRE(it == view.end());
 }
 
+TEST_CASE("random access with an iterator, strings", "sorted view") {
+  auto view = quantiles_sorted_view<std::string, std::less<std::string>, std::allocator<std::string>>(3,
+      std::less<std::string>(), std::allocator<std::string>());
+  const std::vector<std::string> strings {"a", "b", "c"};
+  view.add(strings.begin(), strings.end(), 2);
+  view.convert_to_cummulative();
+  auto it = view.end();
+  REQUIRE(it - view.begin() == 3);
+  REQUIRE((*--it).first == "c");
+  REQUIRE((*it--).first == "c");
+  REQUIRE((*it).first == "b");
+  REQUIRE((*(it + 1)).first == "c");
+  REQUIRE((*(1 + it)).first == "c");
+  REQUIRE((*(it - 1)).first == "a");
+  REQUIRE(it[1].first == "c");
+  REQUIRE((*(it += 1)).first == "c");
+  REQUIRE((*(it -= 2)).first == "a");
+  REQUIRE((it + 1).get_weight() == 2);
+}
+
 TEST_CASE("get_quantile rejects a rank outside [0, 1]", "sorted view") {
   auto view = quantiles_sorted_view<float, std::less<float>, std::allocator<float>>(1, std::less<float>(), std::allocator<float>());
   std::vector<float> l0 {10, 20};

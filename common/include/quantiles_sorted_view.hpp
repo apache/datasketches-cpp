@@ -224,6 +224,7 @@ class quantiles_sorted_view<T, C, A>::const_iterator: public quantiles_sorted_vi
 public:
   using Base = typename quantiles_sorted_view<T, C, A>::Container::const_iterator;
   using value_type = typename std::conditional<std::is_arithmetic<T>::value, typename Base::value_type, std::pair<const T&, const uint64_t>>::type;
+  using difference_type = typename Base::difference_type;
 
   template<typename TT = T, typename std::enable_if<std::is_arithmetic<TT>::value, int>::type = 0>
   const value_type operator*() const { return Base::operator*(); }
@@ -247,6 +248,51 @@ public:
     const_iterator tmp(*this);
     Base::operator++();
     return tmp;
+  }
+
+  const_iterator& operator--() {
+    Base::operator--();
+    return *this;
+  }
+
+  const_iterator operator--(int) {
+    const_iterator tmp(*this);
+    Base::operator--();
+    return tmp;
+  }
+
+  const_iterator& operator+=(difference_type n) {
+    Base::operator+=(n);
+    return *this;
+  }
+
+  const_iterator& operator-=(difference_type n) {
+    Base::operator-=(n);
+    return *this;
+  }
+
+  const_iterator operator+(difference_type n) const {
+    const_iterator tmp(*this);
+    tmp += n;
+    return tmp;
+  }
+
+  friend const_iterator operator+(difference_type n, const const_iterator& it) {
+    return it + n;
+  }
+
+  const_iterator operator-(difference_type n) const {
+    const_iterator tmp(*this);
+    tmp -= n;
+    return tmp;
+  }
+
+  difference_type operator-(const const_iterator& other) const {
+    return static_cast<const Base&>(*this) - static_cast<const Base&>(other);
+  }
+
+  const value_type operator[](difference_type n) const {
+    return *(*this + n);
   }
 
   uint64_t get_weight() const {
