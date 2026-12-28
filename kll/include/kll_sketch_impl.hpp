@@ -201,10 +201,18 @@ template<typename T, typename C, typename A>
 template<typename FwdT>
 void kll_sketch<T, C, A>::insert_level_zero(FwdT&& item) {
   if (levels_[0] == 0) {
-    // item can refer into items_, and internal_update() can destroy it
+    // item can refer into items_, and growing or compacting can destroy it
     T copy(convert_arg<T>(std::forward<FwdT>(item)));
-    const uint32_t index = internal_update();
-    new (&items_[index]) T(std::move(copy));
+    allocate_items();
+    if (items_size_ < k_) {
+      grow_items(std::min<uint32_t>(items_size_ << static_cast<uint8_t>(RESIZE_FACTOR), k_));
+    } else {
+      compress_while_updating();
+    }
+    new (&items_[levels_[0] - 1]) T(std::move(copy));
+    n_++;
+    is_level_zero_sorted_ = false;
+    --levels_[0];
   } else {
     // construct the item before counting it, so that a failed copy leaves the sketch unchanged
     new (&items_[levels_[0] - 1]) T(convert_arg<T>(std::forward<FwdT>(item)));
@@ -880,18 +888,23 @@ void kll_sketch<T, C, A>::add_empty_top_level_to_completely_full_sketch() {
   // note that merging MIGHT over-grow levels_, in which case we might not have to grow it here
   const uint8_t new_levels_size = num_levels_ + 2;
   if (levels_.size() < new_levels_size) {
-    levels_.resize(new_levels_size);
+    levels_.reserve(new_levels_size);
   }
 
   const uint32_t delta_cap = kll_helper::level_capacity(k_, num_levels_ + 1, 0, m_);
   const uint32_t new_total_cap = cur_total_cap + delta_cap;
 
   // move (and shift) the current data into the new buffer
-  T* new_buf = allocator_.allocate(new_total_cap);
-  kll_helper::move_construct<T>(items_, 0, cur_total_cap, new_buf, delta_cap, true);
+  auto buf_deleter = [this, new_total_cap](T* ptr) { allocator_.deallocate(ptr, new_total_cap); };
+  std::unique_ptr<T, decltype(buf_deleter)> new_buf(allocator_.allocate(new_total_cap), buf_deleter);
+  kll_helper::move_construct<T>(items_, 0, cur_total_cap, new_buf.get(), delta_cap, true);
   allocator_.deallocate(items_, items_size_);
-  items_ = new_buf;
+  items_ = new_buf.release();
   items_size_ = new_total_cap;
+
+  if (levels_.size() < new_levels_size) {
+    levels_.resize(new_levels_size); // within reserved capacity
+  }
 
   // this loop includes the old "extra" index at the top
   for (uint8_t i = 0; i <= num_levels_; i++) {
@@ -909,10 +922,11 @@ void kll_sketch<T, C, A>::add_empty_top_level_to_completely_full_sketch() {
 template<typename T, typename C, typename A>
 void kll_sketch<T, C, A>::grow_items(uint32_t new_size) {
   const uint32_t delta = new_size - items_size_;
-  T* new_items = allocator_.allocate(new_size);
-  kll_helper::move_construct<T>(items_, levels_[0], levels_[1], new_items, levels_[0] + delta, true);
+  auto items_deleter = [this, new_size](T* ptr) { allocator_.deallocate(ptr, new_size); };
+  std::unique_ptr<T, decltype(items_deleter)> new_items(allocator_.allocate(new_size), items_deleter);
+  kll_helper::move_construct<T>(items_, levels_[0], levels_[1], new_items.get(), levels_[0] + delta, true);
   allocator_.deallocate(items_, items_size_);
-  items_ = new_items;
+  items_ = new_items.release();
   items_size_ = new_size;
   levels_[0] += delta;
   levels_[1] += delta;

@@ -333,10 +333,21 @@ void kll_helper::copy_construct(const T* src, size_t src_first, size_t src_last,
 
 template<typename T>
 void kll_helper::move_construct(T* src, size_t src_first, size_t src_last, T* dst, size_t dst_first, bool destroy) {
-  while (src_first != src_last) {
-    new (&dst[dst_first++]) T(std::move(src[src_first]));
-    if (destroy) src[src_first].~T();
-    src_first++;
+  size_t constructed = 0;
+  try {
+    for (size_t i = src_first; i != src_last; ++i, ++constructed) {
+      new (&dst[dst_first + constructed]) T(std::move(src[i]));
+    }
+  } catch (...) {
+    for (size_t i = 0; i < constructed; ++i) {
+      dst[dst_first + i].~T();
+    }
+    throw;
+  }
+  if (destroy) {
+    for (size_t i = src_first; i != src_last; ++i) {
+      src[i].~T();
+    }
   }
 }
 

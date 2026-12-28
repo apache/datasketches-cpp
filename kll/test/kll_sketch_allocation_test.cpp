@@ -458,4 +458,132 @@ TEST_CASE("kll sketch: stream reader allocates as the data arrives", "[kll_sketc
   });
 }
 
+namespace {
+
+long moves_allowed = -1;
+long throwing_move_live = 0;
+long throwing_move_invalid_dtors = 0;
+
+struct throwing_move_item {
+  static const uint32_t MAGIC = 0x5A5A5A5Au;
+  uint32_t magic;
+  int* value;
+
+  explicit throwing_move_item(int v): magic(MAGIC), value(test_allocator<int>(0).allocate(1)) {
+    *value = v;
+    ++throwing_move_live;
+  }
+  throwing_move_item(const throwing_move_item& other): magic(MAGIC), value(test_allocator<int>(0).allocate(1)) {
+    *value = *other.value;
+    ++throwing_move_live;
+  }
+  throwing_move_item(throwing_move_item&& other): magic(0), value(nullptr) {
+    if (moves_allowed == 0) throw std::runtime_error("move failed");
+    if (moves_allowed > 0) --moves_allowed;
+    value = other.value;
+    other.value = nullptr;
+    magic = MAGIC;
+    ++throwing_move_live;
+  }
+  throwing_move_item& operator=(const throwing_move_item& other) {
+    if (this != &other) {
+      if (value == nullptr) value = test_allocator<int>(0).allocate(1);
+      *value = *other.value;
+    }
+    return *this;
+  }
+  throwing_move_item& operator=(throwing_move_item&& other) {
+    if (this != &other) {
+      if (moves_allowed == 0) throw std::runtime_error("move assign failed");
+      if (moves_allowed > 0) --moves_allowed;
+      std::swap(value, other.value);
+    }
+    return *this;
+  }
+  ~throwing_move_item() {
+    if (magic != MAGIC) ++throwing_move_invalid_dtors;
+    magic = 0;
+    if (value != nullptr) {
+      test_allocator<int>(0).deallocate(value, 1);
+      value = nullptr;
+    }
+    --throwing_move_live;
+  }
+};
+
+struct throwing_move_less {
+  bool operator()(const throwing_move_item& a, const throwing_move_item& b) const {
+    return *a.value < *b.value;
+  }
+};
+
+using kll_throwing_move_sketch = kll_sketch<throwing_move_item, throwing_move_less, test_allocator<throwing_move_item>>;
+
+} // namespace
+
+TEST_CASE("kll sketch allocation: allocation failure during grow_items and add_empty_top_level", "[kll_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    allocation_control control;
+    const failing_allocator<std::string> alloc(control);
+    const uint16_t ks[] = {8, 64};
+    for (size_t ki = 0; ki < 2; ++ki) {
+      const uint16_t k = ks[ki];
+      bool completed = false;
+      for (long fail_at = 0; !completed; ++fail_at) {
+        CAPTURE(k, fail_at);
+        kll_string_failing_sketch sketch(k, std::less<std::string>(), alloc);
+        control.arm(fail_at);
+        try {
+          for (int i = 0; i < 200; ++i) sketch.update(item(i));
+          completed = true;
+          REQUIRE(fail_at > 0);
+        } catch (const std::bad_alloc&) {
+          check_usable(sketch, control);
+        }
+        control.disarm();
+      }
+    }
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("kll sketch allocation: throwing move during grow_items and add_empty_top_level", "[kll_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  throwing_move_live = 0;
+  throwing_move_invalid_dtors = 0;
+
+  // k=64, prefill=8 triggers grow_items() on the 9th update.
+  // k=8, prefill=8 triggers add_empty_top_level_to_completely_full_sketch() on the 9th update.
+  struct case_cfg { uint16_t k; int prefill; };
+  const case_cfg configs[] = { {64, 8}, {8, 8}, {8, 15} };
+  for (size_t ci = 0; ci < 3; ++ci) {
+    const uint16_t k = configs[ci].k;
+    const int prefill = configs[ci].prefill;
+    bool completed = false;
+    for (long fail_at = 0; !completed; ++fail_at) {
+      CAPTURE(k, prefill, fail_at);
+      {
+        moves_allowed = -1;
+        kll_throwing_move_sketch sketch(k, throwing_move_less(), test_allocator<throwing_move_item>(0));
+        for (int i = 0; i < prefill; ++i) sketch.update(throwing_move_item(i));
+        throwing_move_item next(prefill);
+        moves_allowed = fail_at;
+        try {
+          sketch.update(next);
+          completed = true;
+        } catch (const std::runtime_error&) {}
+        moves_allowed = -1;
+      }
+      REQUIRE(throwing_move_live == 0);
+      REQUIRE(throwing_move_invalid_dtors == 0);
+      REQUIRE(test_allocator_total_bytes == 0);
+      REQUIRE(test_allocator_net_allocations == 0);
+    }
+  }
+}
+
 } /* namespace datasketches */
