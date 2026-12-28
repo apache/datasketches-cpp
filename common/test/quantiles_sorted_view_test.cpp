@@ -23,6 +23,7 @@
 #include <utility>
 
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <string>
 
@@ -605,6 +606,31 @@ TEST_CASE("random access with an iterator, strings", "sorted view") {
   REQUIRE((*(it += 1)).first == "c");
   REQUIRE((*(it -= 2)).first == "a");
   REQUIRE((it + 1).get_weight() == 2);
+}
+
+template<typename T>
+static void check_reverse_iteration(const std::vector<T>& items) {
+  auto view = quantiles_sorted_view<T, std::less<T>, std::allocator<T>>(3, std::less<T>(), std::allocator<T>());
+  view.add(items.begin(), items.end(), 2);
+  view.convert_to_cummulative();
+  using iterator = decltype(view.begin());
+  static_assert(std::is_same<typename std::iterator_traits<iterator>::reference, decltype(*view.begin())>::value,
+      "reference must be what operator* returns");
+  std::reverse_iterator<iterator> it(view.end());
+  const std::reverse_iterator<iterator> end(view.begin());
+  for (size_t i = items.size(); i > 0; --i) {
+    REQUIRE(it != end);
+    const auto& entry = *it;
+    REQUIRE(entry.first == items[i - 1]);
+    REQUIRE(entry.second == 2 * i);
+    ++it;
+  }
+  REQUIRE(it == end);
+}
+
+TEST_CASE("reverse iteration", "sorted view") {
+  check_reverse_iteration<float>({1, 2, 3});
+  check_reverse_iteration<std::string>({"a", "b", "c"});
 }
 
 TEST_CASE("get_quantile rejects a rank outside [0, 1]", "sorted view") {

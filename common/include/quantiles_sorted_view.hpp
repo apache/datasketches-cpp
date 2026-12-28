@@ -225,12 +225,18 @@ public:
   using Base = typename quantiles_sorted_view<T, C, A>::Container::const_iterator;
   using value_type = typename std::conditional<std::is_arithmetic<T>::value, typename Base::value_type, std::pair<const T&, const uint64_t>>::type;
   using difference_type = typename Base::difference_type;
+  using pointer = typename std::conditional<std::is_arithmetic<T>::value, const value_type*, const return_value_holder<value_type>>::type;
+  using reference = typename std::conditional<std::is_arithmetic<T>::value, const value_type&, const value_type>::type;
 
   template<typename TT = T, typename std::enable_if<std::is_arithmetic<TT>::value, int>::type = 0>
-  const value_type operator*() const { return Base::operator*(); }
+  reference operator*() const {
+    return Base::operator*();
+  }
 
   template<typename TT = T, typename std::enable_if<!std::is_arithmetic<TT>::value, int>::type = 0>
-  const value_type operator*() const { return value_type(*(Base::operator*().first), Base::operator*().second); }
+  reference operator*() const {
+    return value_type(*(Base::operator*().first), Base::operator*().second);
+  }
 
   template<typename TT = T, typename std::enable_if<std::is_arithmetic<TT>::value, int>::type = 0>
   const value_type* operator->() const { return Base::operator->(); }
@@ -291,7 +297,7 @@ public:
     return static_cast<const Base&>(*this) - static_cast<const Base&>(other);
   }
 
-  const value_type operator[](difference_type n) const {
+  reference operator[](difference_type n) const {
     return *(*this + n);
   }
 
