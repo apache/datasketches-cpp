@@ -38,6 +38,18 @@ TEST_CASE("bloom_filter: invalid constructor args", "[bloom_filter]") {
   REQUIRE_THROWS_AS(bloom_filter::builder::create_by_size(65535, 0), std::invalid_argument);
 }
 
+TEST_CASE("bloom_filter: invalid target false positive probability", "[bloom_filter]") {
+  const std::string message = "target false positive probability must be a valid probability strictly greater than 0.0";
+  uint8_t bytes[64];
+  for (const double fpp: {0.0, 1.1, std::numeric_limits<double>::quiet_NaN()}) {
+    CAPTURE(fpp);
+    REQUIRE_THROWS_WITH(bloom_filter::builder::suggest_num_hashes(fpp), message);
+    REQUIRE_THROWS_WITH(bloom_filter::builder::suggest_num_filter_bits(100, fpp), message);
+    REQUIRE_THROWS_WITH(bloom_filter::builder::create_by_accuracy(100, fpp), message);
+    REQUIRE_THROWS_WITH(bloom_filter::builder::initialize_by_accuracy(bytes, sizeof(bytes), 100, fpp), message);
+  }
+}
+
 TEST_CASE("bloom_filter: standard constructors", "[bloom_filter]") {
   uint64_t num_items = 4000;
   double fpp = 0.01;

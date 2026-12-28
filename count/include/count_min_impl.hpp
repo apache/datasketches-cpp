@@ -122,7 +122,7 @@ uint8_t count_min_sketch<W,A>::suggest_num_hashes(double confidence) {
    * e.g. confidence = 1 - failure probability
    * failure probability == delta in the literature.
    */
-  if (confidence < 0. || confidence > 1.0) {
+  if (confidence < 0. || confidence > 1.0 || std::isnan(confidence)) {
     throw std::invalid_argument("Confidence must be between 0 and 1.0 (inclusive).");
   }
   if (confidence == 1.0) return MAX_NUM_HASHES; // no finite number of hashes is enough
