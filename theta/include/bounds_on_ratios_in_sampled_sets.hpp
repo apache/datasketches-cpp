@@ -126,7 +126,7 @@ private:
     if (a < b) {
       throw std::invalid_argument("a must be >= b: a = " + std::to_string(a) + ", b = " + std::to_string(b));
     }
-    if ((f > 1.0) || (f <= 0.0)) {
+    if (!((f <= 1.0) && (f > 0.0))) {
       throw std::invalid_argument("Required: ((f <= 1.0) && (f > 0.0)): " + std::to_string(f));
     }
   }
