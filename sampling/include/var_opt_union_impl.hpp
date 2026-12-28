@@ -300,10 +300,10 @@ std::vector<uint8_t, AllocU8<A>> var_opt_union<T, A>::serialize(unsigned header_
 
 template<typename T, typename A>
 void var_opt_union<T, A>::reset() {
+  gadget_.reset();
   n_ = 0;
   outer_tau_numer_ = 0.0;
   outer_tau_denom_ = 0;
-  gadget_.reset();
 }
 
 template<typename T, typename A>

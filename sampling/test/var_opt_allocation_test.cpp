@@ -180,4 +180,289 @@ TEST_CASE("varopt union: the marks of a gadget that fails to deserialize are fre
   REQUIRE(test_allocator_net_allocations == 0);
 }
 
+namespace {
+
+struct vo_alloc_control {
+  long count;
+  long fail_at;
+  vo_alloc_control(): count(0), fail_at(-1) {}
+  void arm(long at) { count = 0; fail_at = at; }
+  void disarm() { fail_at = -1; }
+};
+
+template<typename T>
+struct vo_failing_allocator: test_allocator<T> {
+  vo_alloc_control* control;
+  template<typename U> struct rebind { typedef vo_failing_allocator<U> other; };
+  explicit vo_failing_allocator(vo_alloc_control& c): test_allocator<T>(0), control(&c) {}
+  template<typename U>
+  vo_failing_allocator(const vo_failing_allocator<U>& other): test_allocator<T>(0), control(other.control) {}
+  T* allocate(std::size_t n, const T* hint = nullptr) {
+    if (control->fail_at >= 0 && control->count++ == control->fail_at) throw std::bad_alloc();
+    return test_allocator<T>::allocate(n, hint);
+  }
+};
+
+template<typename T, typename U>
+bool operator==(const vo_failing_allocator<T>& a, const vo_failing_allocator<U>& b) { return a.control == b.control; }
+template<typename T, typename U>
+bool operator!=(const vo_failing_allocator<T>& a, const vo_failing_allocator<U>& b) { return !(a == b); }
+
+long vo_moves_allowed = -1;
+long vo_move_live = 0;
+long vo_move_invalid_dtors = 0;
+
+struct vo_throwing_move_item {
+  static const uint32_t MAGIC = 0x5A5A5A5Au;
+  uint32_t magic;
+  int* value;
+
+  explicit vo_throwing_move_item(int v): magic(MAGIC), value(test_allocator<int>(0).allocate(1)) {
+    *value = v;
+    ++vo_move_live;
+  }
+  vo_throwing_move_item(const vo_throwing_move_item& other): magic(MAGIC), value(test_allocator<int>(0).allocate(1)) {
+    *value = *other.value;
+    ++vo_move_live;
+  }
+  vo_throwing_move_item(vo_throwing_move_item&& other): magic(0), value(nullptr) {
+    if (vo_moves_allowed == 0) throw std::runtime_error("move failed");
+    if (vo_moves_allowed > 0) --vo_moves_allowed;
+    value = other.value;
+    other.value = nullptr;
+    magic = MAGIC;
+    ++vo_move_live;
+  }
+  vo_throwing_move_item& operator=(const vo_throwing_move_item& other) {
+    if (this != &other) {
+      if (value == nullptr) value = test_allocator<int>(0).allocate(1);
+      *value = *other.value;
+    }
+    return *this;
+  }
+  vo_throwing_move_item& operator=(vo_throwing_move_item&& other) {
+    if (this != &other) {
+      if (vo_moves_allowed == 0) throw std::runtime_error("move assign failed");
+      if (vo_moves_allowed > 0) --vo_moves_allowed;
+      std::swap(value, other.value);
+    }
+    return *this;
+  }
+  ~vo_throwing_move_item() {
+    if (magic != MAGIC) ++vo_move_invalid_dtors;
+    magic = 0;
+    if (value != nullptr) {
+      test_allocator<int>(0).deallocate(value, 1);
+      value = nullptr;
+    }
+    --vo_move_live;
+  }
+};
+
+using vo_failing_sketch = var_opt_sketch<std::string, vo_failing_allocator<std::string>>;
+using vo_failing_union = var_opt_union<std::string, vo_failing_allocator<std::string>>;
+using vo_throwing_sketch = var_opt_sketch<vo_throwing_move_item, test_allocator<vo_throwing_move_item>>;
+
+} // namespace
+
+TEST_CASE("varopt allocation: failure in allocate_data_arrays", "[var_opt_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    vo_alloc_control control;
+    const vo_failing_allocator<std::string> fa(control);
+
+    // Sketch allocates data_ and weights_ (2 allocations)
+    bool completed = false;
+    for (long fail_at = 0; !completed; ++fail_at) {
+      CAPTURE(fail_at);
+      control.arm(fail_at);
+      try {
+        vo_failing_sketch sk(64, resize_factor::X2, fa);
+        completed = true;
+        REQUIRE(fail_at == 2);
+      } catch (const std::bad_alloc&) {}
+      control.disarm();
+    }
+
+    // Union gadget allocates data_, weights_, and marks_ (3 allocations)
+    completed = false;
+    for (long fail_at = 0; !completed; ++fail_at) {
+      CAPTURE(fail_at);
+      control.arm(fail_at);
+      try {
+        vo_failing_union u(64, fa);
+        completed = true;
+        REQUIRE(fail_at == 3);
+      } catch (const std::bad_alloc&) {}
+      control.disarm();
+    }
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("varopt allocation: failure in reset keeps sketch unchanged and usable", "[var_opt_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    vo_alloc_control control;
+    const vo_failing_allocator<std::string> fa(control);
+    const int counts[] = {25, 100}; // warmup grown (>16) and full mode (>k)
+    for (size_t ci = 0; ci < 2; ++ci) {
+      const int n = counts[ci];
+      bool completed = false;
+      for (long fail_at = 0; !completed; ++fail_at) {
+        CAPTURE(n, fail_at);
+        vo_failing_sketch sk(64, resize_factor::X2, fa);
+        for (int i = 0; i < n; ++i) sk.update(std::string(32, 'a') + std::to_string(i), 1.0 + i);
+        const uint64_t n_before = sk.get_n();
+        const uint32_t samples_before = sk.get_num_samples();
+        const auto bytes_before = sk.serialize();
+
+        control.arm(fail_at);
+        try {
+          sk.reset();
+          completed = true;
+          REQUIRE(fail_at == 2);
+          REQUIRE(sk.is_empty());
+        } catch (const std::bad_alloc&) {
+          control.disarm();
+          REQUIRE(sk.get_n() == n_before);
+          REQUIRE(sk.get_num_samples() == samples_before);
+          REQUIRE(sk.serialize() == bytes_before);
+          // Sketch remains usable and can still be updated and reset
+          sk.update(std::string(32, 'b'), 2.0);
+          REQUIRE(sk.get_n() == n_before + 1);
+          sk.reset();
+          REQUIRE(sk.is_empty());
+        }
+        control.disarm();
+      }
+    }
+
+    // Union gadget reset (rf=X8, k=256 starts at 32 and grows to 257 -> 3 allocations: data_, weights_, marks_)
+    bool completed = false;
+    for (long fail_at = 0; !completed; ++fail_at) {
+      CAPTURE(fail_at);
+      vo_failing_union u(256, fa);
+      vo_failing_sketch sk(256, resize_factor::X2, fa);
+      for (int i = 0; i < 300; ++i) sk.update(std::string(32, 'c') + std::to_string(i), 1.0 + i);
+      u.update(sk);
+      const uint64_t n_before = u.get_result().get_n();
+
+      control.arm(fail_at);
+      try {
+        u.reset();
+        control.disarm();
+        completed = true;
+        REQUIRE(fail_at == 3);
+        REQUIRE(u.get_result().is_empty());
+      } catch (const std::bad_alloc&) {
+        control.disarm();
+        REQUIRE(u.get_result().get_n() == n_before);
+        u.reset();
+        REQUIRE(u.get_result().is_empty());
+      }
+      control.disarm();
+    }
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("varopt allocation: failure in grow_data_arrays", "[var_opt_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    vo_alloc_control control;
+    const vo_failing_allocator<std::string> fa(control);
+
+    // Sketch warmup growth (initial alloc = 16, 17th item triggers grow_data_arrays)
+    bool completed = false;
+    for (long fail_at = 0; !completed; ++fail_at) {
+      CAPTURE(fail_at);
+      vo_failing_sketch sk(64, resize_factor::X2, fa);
+      for (int i = 0; i < 16; ++i) sk.update(std::string(32, 'a') + std::to_string(i), 1.0);
+      const uint64_t n_before = sk.get_n();
+      const auto bytes_before = sk.serialize();
+
+      control.arm(fail_at);
+      try {
+        sk.update(std::string(32, 'z'), 1.0);
+        completed = true;
+        REQUIRE(fail_at == 2);
+        REQUIRE(sk.get_n() == n_before + 1);
+      } catch (const std::bad_alloc&) {
+        control.disarm();
+        REQUIRE(sk.get_n() == n_before);
+        REQUIRE(sk.get_num_samples() == 16);
+        REQUIRE(sk.serialize() == bytes_before);
+        sk.update(std::string(32, 'z'), 1.0);
+        REQUIRE(sk.get_n() == n_before + 1);
+      }
+      control.disarm();
+    }
+
+    // Union gadget warmup growth (rf=X8, k=256 starts at 32 -> 33rd item triggers 3 allocations: data_, weights_, marks_)
+    completed = false;
+    for (long fail_at = 0; !completed; ++fail_at) {
+      CAPTURE(fail_at);
+      vo_failing_union u(256, fa);
+      vo_failing_sketch sk1(256, resize_factor::X2, fa);
+      for (int i = 0; i < 32; ++i) sk1.update(std::string(32, 'a') + std::to_string(i), 1.0);
+      u.update(sk1);
+
+      vo_failing_sketch sk2(256, resize_factor::X2, fa);
+      sk2.update(std::string(32, 'z'), 1.0);
+
+      control.arm(fail_at);
+      try {
+        u.update(sk2);
+        control.disarm();
+        completed = true;
+        REQUIRE(fail_at == 3);
+        REQUIRE(u.get_result().get_num_samples() == 33);
+      } catch (const std::bad_alloc&) {
+        control.disarm();
+        REQUIRE(u.get_result().get_num_samples() == 32);
+        u.update(sk2);
+        REQUIRE(u.get_result().get_num_samples() == 33);
+      }
+      control.disarm();
+    }
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
+}
+
+TEST_CASE("varopt allocation: throwing move in grow_data_arrays", "[var_opt_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  vo_move_live = 0;
+  vo_move_invalid_dtors = 0;
+
+  bool completed = false;
+  for (long fail_at = 0; !completed; ++fail_at) {
+    CAPTURE(fail_at);
+    {
+      vo_moves_allowed = -1;
+      vo_throwing_sketch sk(64, resize_factor::X2, test_allocator<vo_throwing_move_item>(0));
+      for (int i = 0; i < 16; ++i) sk.update(vo_throwing_move_item(i), 1.0);
+      vo_throwing_move_item next(16);
+      vo_moves_allowed = fail_at;
+      try {
+        sk.update(next, 1.0);
+        completed = true;
+        REQUIRE(fail_at == 16);
+      } catch (const std::runtime_error&) {}
+      vo_moves_allowed = -1;
+    }
+    REQUIRE(vo_move_live == 0);
+    REQUIRE(vo_move_invalid_dtors == 0);
+    REQUIRE(test_allocator_total_bytes == 0);
+    REQUIRE(test_allocator_net_allocations == 0);
+  }
+}
+
 }
