@@ -24,6 +24,7 @@
 #include <set>
 
 #include "tdigest.hpp"
+#include <postfix_increment_check.hpp>
 
 namespace datasketches {
 
@@ -269,6 +270,15 @@ TEST_CASE("tdigest iterator: large dataset", "[tdigest]") {
   
   // All means should be unique (no duplicates)
   REQUIRE(unique_means.size() == centroid_count);
+}
+
+TEST_CASE("tdigest: postfix increment of an iterator", "[tdigest]") {
+  tdigest_double td(10);
+  const int n = GENERATE(1, 10, 1000);
+  for (int i = 0; i < n; ++i) td.update(i);
+  size_t num = 0;
+  for (auto it = td.begin(); it != td.end(); ++it) ++num;
+  check_postfix_increment(td.begin(), td.end(), num);
 }
 
 } // namespace datasketches

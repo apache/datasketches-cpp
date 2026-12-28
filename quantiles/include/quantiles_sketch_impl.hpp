@@ -778,6 +778,8 @@ quantiles_sorted_view<T, C, A> quantiles_sketch<T, C, A>::get_sorted_view() cons
     const_cast<quantiles_sketch*>(this)->is_base_buffer_sorted_ = true;
   }
   quantiles_sorted_view<T, C, A> view(get_num_retained(), comparator_, allocator_);
+  if (is_empty()) return view;
+  if (!is_min_retained()) view.add_min(*min_item_);
 
   uint64_t weight = 1;
   view.add(base_buffer_.begin(), base_buffer_.end(), weight);
@@ -787,8 +789,19 @@ quantiles_sorted_view<T, C, A> quantiles_sketch<T, C, A>::get_sorted_view() cons
     view.add(level.begin(), level.end(), weight);
   }
 
-  view.convert_to_cummulative();
+  view.convert_to_cummulative(*max_item_);
   return view;
+}
+
+// the base buffer must be sorted
+template<typename T, typename C, typename A>
+bool quantiles_sketch<T, C, A>::is_min_retained() const {
+  // min_item_ is the smallest item of the stream, so !(min_item_ < item) means that item == min_item_
+  if (!base_buffer_.empty() && !comparator_(*min_item_, base_buffer_.front())) return true;
+  for (const auto& level: levels_) {
+    if (!level.empty() && !comparator_(*min_item_, level.front())) return true;
+  }
+  return false;
 }
 
 template<typename T, typename C, typename A>
@@ -1276,12 +1289,11 @@ void quantiles_sketch<T, C, A>::reset_sorted_view() {
 
 template<typename T, typename C, typename A>
 quantiles_sketch<T, C, A>::const_iterator::const_iterator(const Level& base_buffer,
-                                                             const std::vector<Level, AllocLevel>& levels,
+                                                             const VectorLevels& levels,
                                                              uint16_t k,
                                                              uint64_t n,
                                                              bool is_end):
-base_buffer_(base_buffer),
-levels_(levels),
+items_(is_end ? nullptr : std::allocate_shared<items>(base_buffer.get_allocator(), base_buffer, levels)),
 level_(-1),
 index_(0),
 bb_count_(compute_base_buffer_items(k, n)),
@@ -1295,7 +1307,7 @@ k_(k)
     if (bit_pattern_ == 0) // only a valid check for exact mode in constructor
       index_ = static_cast<uint32_t>(n);
     else
-      level_ = static_cast<int>(levels_.size());
+      level_ = static_cast<int>(levels.size());
   } else { // find first non-empty item
     if (bb_count_ == 0 && bit_pattern_ > 0) {
       level_ = 0;
@@ -1313,7 +1325,7 @@ template<typename T, typename C, typename A>
 typename quantiles_sketch<T, C, A>::const_iterator& quantiles_sketch<T, C, A>::const_iterator::operator++() {
   ++index_;
 
-  if ((level_ == -1 && index_ == base_buffer_.size() && levels_.size() > 0) || (level_ >= 0 && index_ == k_)) { // go to the next non-empty level
+  if ((level_ == -1 && index_ == items_->base_buffer.size() && items_->levels.size() > 0) || (level_ >= 0 && index_ == k_)) { // go to the next non-empty level
     index_ = 0;
     do {
       ++level_;
@@ -1326,7 +1338,7 @@ typename quantiles_sketch<T, C, A>::const_iterator& quantiles_sketch<T, C, A>::c
 }
 
 template<typename T, typename C, typename A>
-typename quantiles_sketch<T, C, A>::const_iterator& quantiles_sketch<T, C, A>::const_iterator::operator++(int) {
+typename quantiles_sketch<T, C, A>::const_iterator quantiles_sketch<T, C, A>::const_iterator::operator++(int) {
   const_iterator tmp(*this);
   operator++();
   return tmp;
@@ -1344,7 +1356,7 @@ bool quantiles_sketch<T, C, A>::const_iterator::operator!=(const const_iterator&
 
 template<typename T, typename C, typename A>
 auto quantiles_sketch<T, C, A>::const_iterator::operator*() const -> reference {
-  return value_type(level_ == -1 ? base_buffer_[index_] : levels_[level_][index_], weight_);
+  return value_type(level_ == -1 ? items_->base_buffer[index_] : items_->levels[level_][index_], weight_);
 }
 
 template<typename T, typename C, typename A>

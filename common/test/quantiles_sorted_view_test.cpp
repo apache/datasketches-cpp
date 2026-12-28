@@ -24,8 +24,10 @@
 
 #include <iostream>
 #include <limits>
+#include <string>
 
 #include "quantiles_sorted_view.hpp"
+#include <postfix_increment_check.hpp>
 
 namespace datasketches {
 
@@ -597,6 +599,25 @@ TEST_CASE("get_quantile rejects a rank outside [0, 1]", "sorted view") {
     REQUIRE(view.get_quantile(0, inclusive) == 10);
     REQUIRE(view.get_quantile(1, inclusive) == 20);
   }
+}
+
+TEST_CASE("increment of an iterator", "sorted view") {
+  auto view = quantiles_sorted_view<float, std::less<float>, std::allocator<float>>(3, std::less<float>(), std::allocator<float>());
+  const std::vector<float> items {1, 2, 3};
+  view.add(items.begin(), items.end(), 2);
+  view.convert_to_cummulative();
+  check_postfix_increment(view.begin(), view.end(), 3);
+
+  auto string_view = quantiles_sorted_view<std::string, std::less<std::string>, std::allocator<std::string>>(3,
+      std::less<std::string>(), std::allocator<std::string>());
+  const std::vector<std::string> strings {"a", "b", "c"};
+  string_view.add(strings.begin(), strings.end(), 2);
+  string_view.convert_to_cummulative();
+  check_postfix_increment(string_view.begin(), string_view.end(), 3);
+  auto it = string_view.begin();
+  REQUIRE((*it++).first == "a");
+  REQUIRE((*++it).first == "c");
+  REQUIRE(it.get_weight() == 2);
 }
 
 } /* namespace datasketches */

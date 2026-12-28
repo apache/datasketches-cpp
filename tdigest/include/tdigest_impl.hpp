@@ -920,7 +920,7 @@ typename tdigest<T, A>::const_iterator& tdigest<T, A>::const_iterator::operator+
 }
 
 template<typename T, typename A>
-typename tdigest<T, A>::const_iterator& tdigest<T, A>::const_iterator::operator++(int) {
+typename tdigest<T, A>::const_iterator tdigest<T, A>::const_iterator::operator++(int) {
   const_iterator tmp(*this);
   operator++();
   return tmp;
