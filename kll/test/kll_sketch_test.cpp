@@ -29,6 +29,7 @@
 #include <vector>
 
 #include <kll_sketch.hpp>
+#include <postfix_increment_check.hpp>
 #include <test_allocator.hpp>
 #include <undersized_serde.hpp>
 
@@ -1688,6 +1689,18 @@ TEST_CASE("kll sketch: serialize with a header", "[kll_sketch]") {
     REQUIRE(copy.get_n() == sketch.get_n());
     REQUIRE_THROWS_AS(sketch.serialize(header_size, undersized_string_serde()), std::out_of_range);
   }
+}
+
+TEST_CASE("kll sketch: postfix increment of an iterator", "[kll_sketch]") {
+  const int n = GENERATE(1, 10, 1000); // exact and estimation mode
+  kll_sketch<float> sketch(8);
+  kll_sketch<std::string> string_sketch(8);
+  for (int i = 0; i < n; ++i) {
+    sketch.update(static_cast<float>(i));
+    string_sketch.update("a string that is too long to be stored inline " + std::to_string(i));
+  }
+  check_postfix_increment(sketch.begin(), sketch.end(), sketch.get_num_retained());
+  check_postfix_increment(string_sketch.begin(), string_sketch.end(), string_sketch.get_num_retained());
 }
 
 } /* namespace datasketches */

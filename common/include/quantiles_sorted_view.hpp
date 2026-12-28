@@ -237,6 +237,18 @@ public:
   template<typename TT = T, typename std::enable_if<!std::is_arithmetic<TT>::value, int>::type = 0>
   const return_value_holder<value_type> operator->() const { return **this; }
 
+  // without these, the operators of the base class return the base iterator, which gives the entry as stored
+  const_iterator& operator++() {
+    Base::operator++();
+    return *this;
+  }
+
+  const_iterator operator++(int) {
+    const_iterator tmp(*this);
+    Base::operator++();
+    return tmp;
+  }
+
   uint64_t get_weight() const {
     if (*this == begin) return Base::operator*().second;
     return Base::operator*().second - (*this - 1).operator*().second;

@@ -29,6 +29,7 @@
 #include <test_allocator.hpp>
 #include <common_defs.hpp>
 #include <undersized_serde.hpp>
+#include <postfix_increment_check.hpp>
 
 namespace datasketches {
 
@@ -1109,6 +1110,127 @@ TEST_CASE("quantiles sketch: n is capped at 2^63 - 1", "[quantiles_sketch]") {
     empty.merge(full);
     REQUIRE(empty.get_n() == quantiles_constants::MAX_N);
   }
+}
+
+// Ascending streams make compaction drop the min, descending ones the max.
+template<typename Sketch>
+static void check_exact_min_max(const Sketch& sketch, int n, int& num_min_dropped, int& num_max_dropped) {
+  bool min_retained = false;
+  bool max_retained = false;
+  for (auto pair: sketch) {
+    if (pair.first == 0) min_retained = true;
+    if (pair.first == n - 1) max_retained = true;
+  }
+  if (!min_retained) ++num_min_dropped;
+  if (!max_retained) ++num_max_dropped;
+  const float max = static_cast<float>(n - 1);
+  for (const bool inclusive: {false, true}) {
+    REQUIRE(sketch.get_quantile(0, inclusive) == 0);
+    REQUIRE(sketch.get_quantile(1, inclusive) == max);
+  }
+  REQUIRE(sketch.get_rank(0, false) == 0);
+  REQUIRE(sketch.get_rank(max, true) == 1);
+  // the min and max get a weight of 1 each if they are not retained
+  if (!min_retained) REQUIRE(sketch.get_rank(0, true) == 1.0 / n);
+  if (!max_retained) REQUIRE(sketch.get_rank(max, false) == (n - 1.0) / n);
+  // the total weight does not change, and get_rank() agrees with the sorted view and get_CDF()
+  const auto view = sketch.get_sorted_view();
+  // the view adds the min and max only if they are not retained
+  REQUIRE(view.size() == sketch.get_num_retained() + (min_retained ? 0 : 1) + (max_retained ? 0 : 1));
+  uint64_t weight = 0;
+  for (auto it = view.begin(); it != view.end(); ++it) weight += it.get_weight();
+  REQUIRE(weight == static_cast<uint64_t>(n));
+  for (int i = 0; i < n; i += n / 10) {
+    const float value = static_cast<float>(i);
+    REQUIRE(sketch.get_rank(value) == view.get_rank(value));
+    REQUIRE(sketch.get_rank(value) == sketch.get_CDF(&value, 1)[0]);
+  }
+}
+
+TEST_CASE("quantiles sketch: exact min and max at ranks 0 and 1", "[quantiles_sketch]") {
+  const int n = 5000;
+  int num_min_dropped = 0;
+  int num_max_dropped = 0;
+  for (const bool ascending: {false, true}) {
+    CAPTURE(ascending);
+    quantiles_float_sketch sketch(32, std::less<float>(), 0);
+    for (int i = 0; i < n; ++i) sketch.update(static_cast<float>(ascending ? i : n - 1 - i));
+    check_exact_min_max(sketch, n, num_min_dropped, num_max_dropped);
+
+    const auto bytes = sketch.serialize();
+    auto image = quantiles_float_sketch::deserialize(bytes.data(), bytes.size(), serde<float>(), std::less<float>(), 0);
+    check_exact_min_max(image, n, num_min_dropped, num_max_dropped);
+
+    // merge the other half of a stream of 2n values
+    quantiles_float_sketch other(32, std::less<float>(), 0);
+    for (int i = 0; i < n; ++i) other.update(static_cast<float>(ascending ? n + i : 2 * n - 1 - i));
+    image.merge(other);
+    check_exact_min_max(image, 2 * n, num_min_dropped, num_max_dropped);
+  }
+  REQUIRE(num_min_dropped > 0);
+  REQUIRE(num_max_dropped > 0);
+}
+
+TEST_CASE("quantiles sketch: exact min and max at ranks 0 and 1, strings", "[quantiles_sketch]") {
+  int num_dropped = 0;
+  for (int t = 0; t < 100; ++t) {
+    quantiles_string_sketch sketch(16, std::less<std::string>(), 0);
+    // the min and max go in first, so compaction often drops them
+    sketch.update("a");
+    sketch.update("z");
+    for (int i = 0; i < 1000; ++i) sketch.update("m" + std::to_string(i));
+    int num_found = 0;
+    for (auto pair: sketch) if (pair.first == "a" || pair.first == "z") ++num_found;
+    if (num_found < 2) ++num_dropped;
+    for (const bool inclusive: {false, true}) {
+      REQUIRE(sketch.get_quantile(0, inclusive) == "a");
+      REQUIRE(sketch.get_quantile(1, inclusive) == "z");
+    }
+  }
+  REQUIRE(num_dropped > 0);
+}
+
+TEST_CASE("quantiles sketch: sorted view of an empty sketch is empty", "[quantiles_sketch]") {
+  const quantiles_float_sketch sketch(32, std::less<float>(), 0);
+  REQUIRE(sketch.get_sorted_view().size() == 0);
+}
+
+TEST_CASE("quantiles sketch: an iterator is not affected by queries or changes of the sketch", "[quantiles_sketch]") {
+  const int n = GENERATE(10, 32, 1000); // exact mode, an empty base buffer, estimation mode
+  const int action = GENERATE(0, 1, 2, 3, 4);
+  CAPTURE(n, action);
+  std::unique_ptr<quantiles_sketch<std::string>> sketch(new quantiles_sketch<std::string>(16));
+  // in descending order, so that sorting the base buffer moves its items
+  for (int i = n; i > 0; --i) sketch->update("a string that is too long to be stored inline " + std::to_string(i));
+  std::vector<std::pair<std::string, uint64_t>> expected;
+  for (const auto pair: *sketch) expected.emplace_back(pair.first, pair.second);
+  REQUIRE(expected.size() == sketch->get_num_retained());
+
+  std::vector<std::pair<std::string, uint64_t>> actual;
+  const auto end = sketch->end();
+  for (auto it = sketch->begin(); it != end; ++it) {
+    if (actual.size() == 2) {
+      if (action == 0) sketch->get_rank("b");
+      if (action == 1) sketch->get_sorted_view();
+      if (action == 2) sketch->serialize();
+      if (action == 3) for (int i = 0; i < 100; ++i) sketch->update("b");
+      if (action == 4) sketch.reset();
+    }
+    actual.emplace_back((*it).first, it->second);
+  }
+  REQUIRE(actual == expected);
+}
+
+TEST_CASE("quantiles sketch: postfix increment of an iterator", "[quantiles_sketch]") {
+  const int n = GENERATE(1, 10, 1000); // exact and estimation mode
+  quantiles_sketch<float> sketch(16);
+  quantiles_sketch<std::string> string_sketch(16);
+  for (int i = 0; i < n; ++i) {
+    sketch.update(static_cast<float>(i));
+    string_sketch.update("a string that is too long to be stored inline " + std::to_string(i));
+  }
+  check_postfix_increment(sketch.begin(), sketch.end(), sketch.get_num_retained());
+  check_postfix_increment(string_sketch.begin(), string_sketch.end(), string_sketch.get_num_retained());
 }
 
 } /* namespace datasketches */

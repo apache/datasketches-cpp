@@ -30,6 +30,7 @@
 #include <random>
 #include <stdexcept>
 #include <undersized_serde.hpp>
+#include <postfix_increment_check.hpp>
 
 #ifdef TEST_BINARY_INPUT_PATH
 static std::string testBinaryInputPath = TEST_BINARY_INPUT_PATH;
@@ -661,6 +662,14 @@ TEST_CASE("varopt sketch: deserialize weights that update does not accept", "[va
   std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
   ss.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
   REQUIRE_THROWS_AS(var_opt_sketch<int>::deserialize(ss), std::invalid_argument);
+}
+
+TEST_CASE("varopt sketch: postfix increment of an iterator", "[var_opt_sketch]") {
+  const int n = GENERATE(1, 10, 1000); // exact and estimation mode
+  var_opt_sketch<std::string> sk(10);
+  sk.update("a heavy item that is too long to be stored inline", 1e6);
+  for (int i = 1; i < n; ++i) sk.update("a string that is too long to be stored inline " + std::to_string(i));
+  check_postfix_increment(sk.begin(), sk.end(), sk.get_num_samples());
 }
 
 }

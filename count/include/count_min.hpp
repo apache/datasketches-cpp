@@ -107,9 +107,8 @@ public:
   /**
    * Suggests the number of buckets required to achieve the given relative error
    * @param relative_error the desired accuracy within which estimates should lie.
-   * For example, when relative_error = 0.05, then the returned frequency estimates satisfy the
-   * `relative_error` guarantee that never overestimates the weights but may underestimate the weights
-   * by 5% of the total weight in the sketch.
+   * For nonnegative net item frequencies, estimates never underestimate the weights.
+   * With the configured confidence, the overestimate is at most `relative_error` times the total weight in the sketch.
    * @return the number of hash buckets at every level of the
    * sketch required in order to obtain the specified relative error, but at most
    * 2^30 - 1 (for example, when relative_error = 0), which is the most that the constructor accepts,
@@ -158,8 +157,8 @@ public:
    * Query the sketch for the estimate of a given item.
    * @param item pointer to the data item to be query from the sketch.
    * @param size size of the item in bytes
-   * @return the estimated frequency of the item denoted f_est satisfying
-   * f_true - relative_error*_total_weight <= f_est <= f_true
+   * @return the estimated frequency `f_est`. For nonnegative net item frequencies,
+   * `f_true <= f_est <= f_true + relative_error * _total_weight` with probability at least `1 - e^-num_hashes`.
    */
   W get_estimate(const void* item, size_t size) const;
 
@@ -167,32 +166,36 @@ public:
    * Query the sketch for the upper bound of a given item.
    * @param item to query
    * @param size of the item in bytes
-   * @return the upper bound on the true frequency of the item
-   * f_true <= f_est + relative_error*_total_weight
+   * @return the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters,
+   * so the estimate is a deterministic upper bound (`f_true <= f_est`).
+   * Streams with negative net item frequencies have no guaranteed upper bound.
    */
   W get_upper_bound(const void* item, size_t size) const;
 
   /**
    * Query the sketch for the upper bound of a given item.
    * @param item to query
-   * @return the upper bound on the true frequency of the item
-   * f_true <= f_est + relative_error*_total_weight
+   * @return the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters,
+   * so the estimate is a deterministic upper bound (`f_true <= f_est`).
+   * Streams with negative net item frequencies have no guaranteed upper bound.
    */
   W get_upper_bound(int64_t item) const;
 
   /**
    * Query the sketch for the upper bound of a given item.
    * @param item to query
-   * @return the upper bound on the true frequency of the item
-   * f_true <= f_est + relative_error*_total_weight
+   * @return the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters,
+   * so the estimate is a deterministic upper bound (`f_true <= f_est`).
+   * Streams with negative net item frequencies have no guaranteed upper bound.
    */
   W get_upper_bound(uint64_t item) const;
 
   /**
    * Query the sketch for the upper bound of a given item.
    * @param item to query
-   * @return the upper bound on the true frequency of the item
-   * f_true <= f_est + relative_error*_total_weight
+   * @return the estimate itself. For nonnegative net item frequencies, collisions can only raise bucket counters,
+   * so the estimate is a deterministic upper bound (`f_true <= f_est`).
+   * Streams with negative net item frequencies have no guaranteed upper bound.
    */
   W get_upper_bound(const std::string& item) const;
 
@@ -200,32 +203,36 @@ public:
    * Query the sketch for the lower bound of a given item.
    * @param item to query
    * @param size of the item in bytes
-   * @return the lower bound for the query result, f_est, on the true frequency, f_est of the item
-   * f_true - relative_error*_total_weight <= f_est
+   * @return `max(0, f_est - error)` where `error = static_cast<W>(relative_error * _total_weight)`.
+   * For nonnegative net item frequencies, this is a lower bound with probability at least `1 - e^-num_hashes`.
+   * Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound.
    */
   W get_lower_bound(const void* item, size_t size) const;
 
   /**
    * Query the sketch for the lower bound of a given item.
    * @param item to query
-   * @return the lower bound for the query result, f_est, on the true frequency, f_est of the item
-   * f_true - relative_error*_total_weight <= f_est
+   * @return `max(0, f_est - error)` where `error = static_cast<W>(relative_error * _total_weight)`.
+   * For nonnegative net item frequencies, this is a lower bound with probability at least `1 - e^-num_hashes`.
+   * Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound.
    */
   W get_lower_bound(int64_t item) const;
 
   /**
    * Query the sketch for the lower bound of a given item.
    * @param item to query
-   * @return the lower bound for the query result, f_est, on the true frequency, f_est of the item
-   * f_true - relative_error*_total_weight <= f_est
+   * @return `max(0, f_est - error)` where `error = static_cast<W>(relative_error * _total_weight)`.
+   * For nonnegative net item frequencies, this is a lower bound with probability at least `1 - e^-num_hashes`.
+   * Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound.
    */
   W get_lower_bound(uint64_t item) const;
 
   /**
    * Query the sketch for the lower bound of a given item.
    * @param item to query
-   * @return the lower bound for the query result, f_est, on the true frequency, f_est of the item
-   * f_true - relative_error*_total_weight <= f_est
+   * @return `max(0, f_est - error)` where `error = static_cast<W>(relative_error * _total_weight)`.
+   * For nonnegative net item frequencies, this is a lower bound with probability at least `1 - e^-num_hashes`.
+   * Nonpositive estimates are returned unchanged. Streams with negative net item frequencies have no guaranteed confidence bound.
    */
   W get_lower_bound(const std::string& item) const;
 
@@ -403,6 +410,9 @@ private:
   // no negation for an unsigned type
   static W absolute_weight(W weight, std::true_type) { return weight; }
   static W absolute_weight(W weight, std::false_type) { return weight >= 0 ? weight : -weight; }
+
+  static bool is_nonpositive(W value, std::true_type) { return value == 0; }
+  static bool is_nonpositive(W value, std::false_type) { return value <= 0; }
 
   Allocator _allocator;
   uint8_t _serial_version; // determines the row seeds and the hashing
