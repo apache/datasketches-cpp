@@ -754,6 +754,7 @@ template&lt;typename T, typename Comparator = std::less&lt;T&gt;, typename Alloc
 <p>Returns an approximation to the data item associated with the given rank of a hypothetical sorted version of the input stream so far. </p>
 <p>If the sketch is empty this throws std::runtime_error.</p>
 <p>If the rank is NaN or outside [0, 1], this throws std::invalid_argument.</p>
+<p>For non-arithmetic types, the returned reference refers to an item of this sketch, so it must not be used after this sketch is updated, merged, assigned to, moved or destroyed.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">rank</td><td>the specified normalized rank in the hypothetical sorted stream. </td></tr>
@@ -1246,7 +1247,7 @@ template&lt;typename T, typename C, typename A&gt; </div>
 </div><div class="memdoc">
 
 <p>Iterator pointing to the first item in the sketch. </p>
-<p>If the sketch is empty, the returned iterator must not be dereferenced or incremented. </p><dl class="section return"><dt>Returns</dt><dd>iterator pointing to the first item in the sketch </dd></dl>
+<p>If the sketch is empty, the returned iterator must not be dereferenced or incremented. The iterator keeps a copy of the items, which its own copies share. So it is not affected by later queries or updates of this sketch. A reference to an item, obtained from the iterator, is valid until the iterator and all its copies are destroyed or assigned to. </p><dl class="section return"><dt>Returns</dt><dd>iterator pointing to the first item in the sketch </dd></dl>
 
 </div>
 </div>
@@ -1290,7 +1291,7 @@ template&lt;typename T, typename C, typename A&gt; </div>
 </div><div class="memdoc">
 
 <p>Gets the sorted view of this sketch. </p>
-<dl class="section return"><dt>Returns</dt><dd>the sorted view of this sketch </dd></dl>
+<p>For non-arithmetic types, the view refers to the items of this sketch, so it must not be used after this sketch is updated, merged, assigned to, moved or destroyed. </p><dl class="section return"><dt>Returns</dt><dd>the sorted view of this sketch </dd></dl>
 
 </div>
 </div>

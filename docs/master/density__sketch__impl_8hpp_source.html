@@ -673,7 +673,7 @@ $(function() {
 <div class="line"><a id="l00558" name="l00558"></a><span class="lineno">  558</span>}</div>
 <div class="line"><a id="l00559" name="l00559"></a><span class="lineno">  559</span> </div>
 <div class="line"><a id="l00560" name="l00560"></a><span class="lineno">  560</span><span class="keyword">template</span>&lt;<span class="keyword">typename</span> T, <span class="keyword">typename</span> K, <span class="keyword">typename</span> A&gt;</div>
-<div class="line"><a id="l00561" name="l00561"></a><span class="lineno">  561</span><span class="keyword">auto</span> density_sketch&lt;T, K, A&gt;::const_iterator::operator++(<span class="keywordtype">int</span>) -&gt; const_iterator&amp; {</div>
+<div class="line"><a id="l00561" name="l00561"></a><span class="lineno">  561</span><span class="keyword">auto</span> density_sketch&lt;T, K, A&gt;::const_iterator::operator++(<span class="keywordtype">int</span>) -&gt; const_iterator {</div>
 <div class="line"><a id="l00562" name="l00562"></a><span class="lineno">  562</span>  const_iterator tmp(*<span class="keyword">this</span>);</div>
 <div class="line"><a id="l00563" name="l00563"></a><span class="lineno">  563</span>  operator++();</div>
 <div class="line"><a id="l00564" name="l00564"></a><span class="lineno">  564</span>  <span class="keywordflow">return</span> tmp;</div>
