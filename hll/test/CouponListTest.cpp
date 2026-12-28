@@ -18,6 +18,7 @@
  */
 
 #include <catch2/catch.hpp>
+#include <algorithm>
 #include <cstring>
 #include <ostream>
 #include <sstream>
@@ -285,6 +286,62 @@ TEST_CASE("coupon list: validates coupons", "[coupon_list]") {
     set_coupon(1, HllUtil<>::getLow26(get_coupon(1)));
     REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
   }
+  SECTION("rejects an empty slot among the counted coupons") {
+    set_coupon(1, hll_constants::EMPTY);
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+}
+
+TEST_CASE("coupon list: count must match the occupied slots", "[coupon_list]") {
+  const bool stream = GENERATE(false, true);
+  const int occupied = GENERATE(range(0, 9));
+  const int count = GENERATE(range(0, 8));
+  CAPTURE(stream, occupied, count);
+  auto image = hll_sketch(11).serialize_updatable();
+  image[hll_constants::FLAGS_BYTE] &= static_cast<uint8_t>(~hll_constants::EMPTY_FLAG_MASK);
+  image[hll_constants::LIST_COUNT_BYTE] = static_cast<uint8_t>(count);
+  for (int i = 0; i < occupied; ++i) {
+    const uint32_t coupon = HllUtil<>::pair(i + 1, 5);
+    std::memcpy(image.data() + hll_constants::LIST_INT_ARR_START + i * sizeof(coupon), &coupon, sizeof(coupon));
+  }
+  auto deserialize = [&image, stream]() {
+    if (!stream) return hll_sketch::deserialize(image.data(), image.size());
+    std::istringstream input(std::string(image.begin(), image.end()));
+    return hll_sketch::deserialize(input);
+  };
+  if (occupied == count) {
+    const auto bytes = deserialize().serialize_compact();
+    REQUIRE(bytes.size() == hll_constants::LIST_INT_ARR_START + count * sizeof(uint32_t));
+  } else {
+    REQUIRE_THROWS_AS(deserialize(), std::invalid_argument);
+  }
+}
+
+// Java writes such an image for a sketch that wraps a compact image
+TEST_CASE("coupon list: reads an updatable image with empty slots between coupons", "[coupon_list]") {
+  const bool stream = GENERATE(false, true);
+  const int n = GENERATE(range(1, 8));
+  CAPTURE(stream, n);
+  hll_sketch expected(11);
+  for (int i = 0; i < n; ++i) expected.update(i);
+  const auto packed = expected.serialize_updatable();
+
+  auto image = packed; // coupons in the last slots, in the same order
+  const size_t num_bytes = n * sizeof(uint32_t);
+  std::fill(image.begin() + hll_constants::LIST_INT_ARR_START, image.end(), static_cast<uint8_t>(0));
+  std::memcpy(image.data() + image.size() - num_bytes, packed.data() + hll_constants::LIST_INT_ARR_START, num_bytes);
+
+  std::istringstream input(std::string(image.begin(), image.end()));
+  auto sketch = stream ? hll_sketch::deserialize(input) : hll_sketch::deserialize(image.data(), image.size());
+  REQUIRE(sketch.serialize_updatable() == packed);
+
+  // the coupons are known to the sketch, so updating with the same values changes nothing
+  for (int i = 0; i < n; ++i) sketch.update(i);
+  REQUIRE(sketch.serialize_updatable() == packed);
+
+  hll_union u(11);
+  u.update(sketch);
+  REQUIRE(u.get_estimate() == Approx(n).margin(0.1));
 }
 
 } /* namespace datasketches */
