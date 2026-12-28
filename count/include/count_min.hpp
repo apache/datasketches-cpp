@@ -110,7 +110,9 @@ public:
    * For nonnegative net item frequencies, estimates never underestimate the weights.
    * With the configured confidence, the overestimate is at most `relative_error` times the total weight in the sketch.
    * @return the number of hash buckets at every level of the
-   * sketch required in order to obtain the specified relative error.
+   * sketch required in order to obtain the specified relative error, but at most
+   * 2^30 - 1 (for example, when relative_error = 0), which is the most that the constructor accepts,
+   * with 1 hash function.
    * [1] - Section 3 ``Data Structure'', page 6.
    */
   static uint32_t suggest_num_buckets(double relative_error);

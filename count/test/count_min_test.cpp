@@ -19,6 +19,7 @@
 
 #include <catch2/catch.hpp>
 #include <cmath>
+#include <limits>
 #include <vector>
 #include <cstring>
 #include <sstream>
@@ -60,6 +61,20 @@ TEST_CASE("CM parameter suggestions", "[error parameters]") {
     REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(0.1) == 28);
     REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(0.05) == 55);
     REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(0.01) == 272);
+
+    // Results are capped at the most buckets that the constructor accepts, with 1 hash
+    const uint32_t max_buckets = (1 << 30) - 1;
+    REQUIRE_NOTHROW(count_min_sketch<uint64_t>(1, max_buckets)); // an empty sketch allocates no table
+    REQUIRE_THROWS_AS(count_min_sketch<uint64_t>(1, max_buckets + 1), std::invalid_argument);
+    REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(2.54e-9) == 1070189697); // just below the cap
+    REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(2.53e-9) == max_buckets); // just above the cap
+    REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(1e-9) == max_buckets);
+    REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(1e-10) == max_buckets);
+    REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(std::numeric_limits<double>::denorm_min()) == max_buckets);
+    REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(0.0) == max_buckets);
+    REQUIRE(count_min_sketch<uint64_t>::suggest_num_buckets(-0.0) == max_buckets);
+    REQUIRE_THROWS_WITH(count_min_sketch<uint64_t>::suggest_num_buckets(std::numeric_limits<double>::quiet_NaN()),
+        "Relative error must be at least 0.");
 
     // Check that the sketch get_epsilon acts inversely to suggest_num_buckets
     uint8_t n_hashes = 3;
