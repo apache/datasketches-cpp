@@ -32,6 +32,10 @@ namespace datasketches {
  * Sorted view for quantiles sketches (REQ, KLL and Quantiles).
  * For non-arithmetic types, the view refers to the items of the sketch it came from,
  * so it must not be used after that sketch is updated, merged, assigned to, moved or destroyed.
+ *
+ * <p>Iterators of the view, and references obtained through them, must not be used after the view
+ * is assigned to or destroyed. In particular, do not keep a reference to an entry of a temporary view:
+ * keep the view in a variable, or copy the entry.
  */
 template<
   typename T,
