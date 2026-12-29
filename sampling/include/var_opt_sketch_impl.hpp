@@ -679,37 +679,47 @@ void var_opt_sketch<T, A>::reset() {
   const uint32_t prev_alloc = curr_items_alloc_;
   const uint32_t ceiling_lg_k = to_log_2(ceiling_power_of_2(k_));
   const uint32_t initial_lg_size = starting_sub_multiple(ceiling_lg_k, rf_, MIN_LG_ARR_ITEMS);
-  curr_items_alloc_ = get_adjusted_size(k_, 1 << initial_lg_size);
-  if (curr_items_alloc_ == k_) { // if full size, need to leave 1 for the gap
-    ++curr_items_alloc_;
+  uint32_t new_alloc = get_adjusted_size(k_, 1 << initial_lg_size);
+  if (new_alloc == k_) { // if full size, need to leave 1 for the gap
+    ++new_alloc;
   }
+
+  const bool shrink = (new_alloc < prev_alloc);
+  const bool is_gadget = (marks_ != nullptr);
+  std::unique_ptr<T, items_deleter> new_data(
+      shrink ? allocator_.allocate(new_alloc) : nullptr, items_deleter(new_alloc, allocator_));
+  std::unique_ptr<double, weights_deleter> new_weights(
+      shrink ? AllocDouble(allocator_).allocate(new_alloc) : nullptr, weights_deleter(new_alloc, allocator_));
+  std::unique_ptr<bool, marks_deleter> new_marks(
+      (shrink && is_gadget) ? AllocBool(allocator_).allocate(new_alloc) : nullptr, marks_deleter(new_alloc, allocator_));
 
   if (filled_data_) {
     // destroy everything
     const size_t num_to_destroy = std::min(k_ + 1, prev_alloc);
-    for (size_t i = 0; i < num_to_destroy; ++i) 
+    for (size_t i = 0; i < num_to_destroy; ++i)
       data_[i].~T();
   } else {
     // skip gap or anything unused at the end
     for (size_t i = 0; i < h_; ++i)
       data_[i].~T();
-    
+
     for (size_t i = h_ + 1; i < h_ + r_ + 1; ++i)
       data_[i].~T();
   }
 
-  if (curr_items_alloc_ < prev_alloc) {
-    const bool is_gadget = (marks_ != nullptr);
-  
+  if (shrink) {
     allocator_.deallocate(data_, prev_alloc);
     AllocDouble(allocator_).deallocate(weights_, prev_alloc);
-  
+
     if (marks_ != nullptr)
       AllocBool(allocator_).deallocate(marks_, prev_alloc);
 
-    allocate_data_arrays(curr_items_alloc_, is_gadget);
+    data_ = new_data.release();
+    weights_ = new_weights.release();
+    marks_ = new_marks.release();
+    curr_items_alloc_ = new_alloc;
   }
-  
+
   n_ = 0;
   h_ = 0;
   m_ = 0;
@@ -807,8 +817,6 @@ void var_opt_sketch<T, A>::update(O&& item, double weight, bool mark) {
                                 + std::to_string(weight));
   }
 
-  ++n_;
-
   if (r_ == 0) {
     // exact mode
     update_warmup_phase(std::forward<O>(item), weight, mark);
@@ -837,6 +845,8 @@ void var_opt_sketch<T, A>::update(O&& item, double weight, bool mark) {
       update_heavy_general(std::forward<O>(item), weight, mark);
     }
   }
+
+  ++n_;
 }
 
 template<typename T, typename A>
@@ -992,52 +1002,67 @@ void var_opt_sketch<T, A>::decrease_k_by_1() {
 
 template<typename T, typename A>
 void var_opt_sketch<T, A>::allocate_data_arrays(uint32_t tgt_size, bool use_marks) {
+  std::unique_ptr<T, items_deleter> tmp_data(
+      allocator_.allocate(tgt_size), items_deleter(tgt_size, allocator_));
+  std::unique_ptr<double, weights_deleter> tmp_weights(
+      AllocDouble(allocator_).allocate(tgt_size), weights_deleter(tgt_size, allocator_));
+  std::unique_ptr<bool, marks_deleter> tmp_marks(
+      use_marks ? AllocBool(allocator_).allocate(tgt_size) : nullptr, marks_deleter(tgt_size, allocator_));
+
   filled_data_ = false;
-
-  data_ = allocator_.allocate(tgt_size);
-  weights_ = AllocDouble(allocator_).allocate(tgt_size);
-
-  if (use_marks) {
-    marks_ = AllocBool(allocator_).allocate(tgt_size);
-  } else {
-    marks_ = nullptr;
-  }
+  data_ = tmp_data.release();
+  weights_ = tmp_weights.release();
+  marks_ = tmp_marks.release();
 }
 
 template<typename T, typename A>
 void var_opt_sketch<T, A>::grow_data_arrays() {
   const uint32_t prev_size = curr_items_alloc_;
-  curr_items_alloc_ = get_adjusted_size(k_, curr_items_alloc_ << rf_);
-  if (curr_items_alloc_ == k_) {
-    ++curr_items_alloc_;
+  uint32_t new_size = get_adjusted_size(k_, curr_items_alloc_ << rf_);
+  if (new_size == k_) {
+    ++new_size;
   }
 
-  if (prev_size < curr_items_alloc_) {
-    filled_data_ = false;
+  if (prev_size < new_size) {
+    std::unique_ptr<T, items_deleter> tmp_data(
+        allocator_.allocate(new_size), items_deleter(new_size, allocator_));
+    std::unique_ptr<double, weights_deleter> tmp_weights(
+        AllocDouble(allocator_).allocate(new_size), weights_deleter(new_size, allocator_));
+    std::unique_ptr<bool, marks_deleter> tmp_marks(
+        marks_ != nullptr ? AllocBool(allocator_).allocate(new_size) : nullptr,
+        marks_deleter(new_size, allocator_));
 
-    T* tmp_data = allocator_.allocate(curr_items_alloc_);
-    double* tmp_weights = AllocDouble(allocator_).allocate(curr_items_alloc_);
+    T* tmp_data_ptr = tmp_data.get();
+    uint32_t constructed = 0;
+    try {
+      for (; constructed < prev_size; ++constructed) {
+        new (&tmp_data_ptr[constructed]) T(std::move(data_[constructed]));
+      }
+    } catch (...) {
+      tmp_data.get_deleter().set_h(constructed);
+      throw;
+    }
+
+    std::copy(weights_, weights_ + prev_size, tmp_weights.get());
+    if (marks_ != nullptr) {
+      std::copy(marks_, marks_ + prev_size, tmp_marks.get());
+    }
 
     for (uint32_t i = 0; i < prev_size; ++i) {
-      new (&tmp_data[i]) T(std::move(data_[i]));
       data_[i].~T();
-      tmp_weights[i] = weights_[i];
     }
 
     allocator_.deallocate(data_, prev_size);
     AllocDouble(allocator_).deallocate(weights_, prev_size);
-
-    data_ = tmp_data;
-    weights_ = tmp_weights;
-
     if (marks_ != nullptr) {
-      bool* tmp_marks = AllocBool(allocator_).allocate(curr_items_alloc_);
-      for (uint32_t i = 0; i < prev_size; ++i) {
-        tmp_marks[i] = marks_[i];
-      }
       AllocBool(allocator_).deallocate(marks_, prev_size);
-      marks_ = tmp_marks;
     }
+
+    data_ = tmp_data.release();
+    weights_ = tmp_weights.release();
+    marks_ = tmp_marks.release();
+    curr_items_alloc_ = new_size;
+    filled_data_ = false;
   }
 }
 
