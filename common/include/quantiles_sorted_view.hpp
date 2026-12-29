@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <cmath>
+#include <iterator>
 
 #include "common_defs.hpp"
 
@@ -29,8 +30,8 @@ namespace datasketches {
 
 /**
  * Sorted view for quantiles sketches (REQ, KLL and Quantiles).
- * For non-arithmetic types, the view refers to the items of the sketch it came from,
- * so it must not be used after that sketch is updated, merged, assigned to, moved or destroyed.
+ * For non-arithmetic types, the view and its entries refer to the items of the sketch it came from,
+ * so they must not be used after that sketch is updated, merged, assigned to, moved or destroyed.
  */
 template<
   typename T,
@@ -224,12 +225,23 @@ class quantiles_sorted_view<T, C, A>::const_iterator: public quantiles_sorted_vi
 public:
   using Base = typename quantiles_sorted_view<T, C, A>::Container::const_iterator;
   using value_type = typename std::conditional<std::is_arithmetic<T>::value, typename Base::value_type, std::pair<const T&, const uint64_t>>::type;
+  using difference_type = typename Base::difference_type;
+  using pointer = typename std::conditional<std::is_arithmetic<T>::value, const value_type*, const return_value_holder<value_type>>::type;
+  using reference = const value_type;
+  // the base class may claim to be contiguous in C++20, which is wrong for entries built on the fly
+  using iterator_concept = std::random_access_iterator_tag;
+
+  const_iterator() = default;
 
   template<typename TT = T, typename std::enable_if<std::is_arithmetic<TT>::value, int>::type = 0>
-  const value_type operator*() const { return Base::operator*(); }
+  reference operator*() const {
+    return Base::operator*();
+  }
 
   template<typename TT = T, typename std::enable_if<!std::is_arithmetic<TT>::value, int>::type = 0>
-  const value_type operator*() const { return value_type(*(Base::operator*().first), Base::operator*().second); }
+  reference operator*() const {
+    return value_type(*(Base::operator*().first), Base::operator*().second);
+  }
 
   template<typename TT = T, typename std::enable_if<std::is_arithmetic<TT>::value, int>::type = 0>
   const value_type* operator->() const { return Base::operator->(); }
@@ -247,6 +259,51 @@ public:
     const_iterator tmp(*this);
     Base::operator++();
     return tmp;
+  }
+
+  const_iterator& operator--() {
+    Base::operator--();
+    return *this;
+  }
+
+  const_iterator operator--(int) {
+    const_iterator tmp(*this);
+    Base::operator--();
+    return tmp;
+  }
+
+  const_iterator& operator+=(difference_type n) {
+    Base::operator+=(n);
+    return *this;
+  }
+
+  const_iterator& operator-=(difference_type n) {
+    Base::operator-=(n);
+    return *this;
+  }
+
+  const_iterator operator+(difference_type n) const {
+    const_iterator tmp(*this);
+    tmp += n;
+    return tmp;
+  }
+
+  friend const_iterator operator+(difference_type n, const const_iterator& it) {
+    return it + n;
+  }
+
+  const_iterator operator-(difference_type n) const {
+    const_iterator tmp(*this);
+    tmp -= n;
+    return tmp;
+  }
+
+  difference_type operator-(const const_iterator& other) const {
+    return static_cast<const Base&>(*this) - static_cast<const Base&>(other);
+  }
+
+  reference operator[](difference_type n) const {
+    return *(*this + n);
   }
 
   uint64_t get_weight() const {
