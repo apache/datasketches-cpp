@@ -167,6 +167,28 @@ TEST_CASE("quantiles Java non-compact padding", "[quantiles_compatibility]") {
     CHECK_THROWS_AS(quantiles_sketch<int64_t>::deserialize(is), std::invalid_argument);
     CHECK_THROWS_AS(quantiles_sketch<int64_t>::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
   }
+
+  SECTION("serial version 1 is never compact, so it is only for doubles too") {
+    auto bytes = image(4);
+    bytes[0] = 5; // preamble longs
+    bytes[1] = 1; // serial version
+    bytes.insert(bytes.begin() + 32, sizeof(uint64_t), 0); // the buffer size, not used
+    const std::string str(bytes.begin(), bytes.end());
+    std::istringstream is(str);
+    CHECK(sketch::deserialize(is).get_n() == 4);
+    CHECK(sketch::deserialize(bytes.data(), bytes.size()).get_n() == 4);
+    std::istringstream is2(str);
+    CHECK_THROWS_AS(quantiles_sketch<int64_t>::deserialize(is2), std::invalid_argument);
+    CHECK_THROWS_AS(quantiles_sketch<int64_t>::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+  }
+
+  SECTION("serial version 2 is always compact, so it is not only for doubles") {
+    auto bytes = image(4);
+    bytes[1] = 2; // serial version
+    std::istringstream is(std::string(bytes.begin(), bytes.end()));
+    CHECK(quantiles_sketch<int64_t>::deserialize(is).get_n() == 4);
+    CHECK(quantiles_sketch<int64_t>::deserialize(bytes.data(), bytes.size()).get_n() == 4);
+  }
 }
 
 } /* namespace datasketches */

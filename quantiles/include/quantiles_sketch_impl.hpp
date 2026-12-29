@@ -890,7 +890,7 @@ template<typename T, typename C, typename A>
 void quantiles_sketch<T, C, A>::check_header_validity(uint8_t preamble_longs, uint8_t flags_byte, uint8_t serial_version) {
   const bool empty = (flags_byte & (1 << flags::IS_EMPTY)) > 0;
   const bool compact = (flags_byte & (1 << flags::IS_COMPACT)) > 0;
-  if (serial_version == SERIAL_VERSION && !compact && !std::is_same<T, double>::value) {
+  if (serial_version != SERIAL_VERSION_2 && !compact && !std::is_same<T, double>::value) {
     throw std::invalid_argument("non-compact Java quantiles sketches require double items");
   }
 
