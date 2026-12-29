@@ -637,6 +637,8 @@ static void check_iterator_requirements(const std::vector<T>& items) {
   static_assert(std::is_default_constructible<iterator>::value, "must be default constructible");
   static_assert(std::is_same<typename iterator::iterator_concept, std::random_access_iterator_tag>::value,
       "must not be the contiguous tag of the base class");
+  static_assert(!std::is_reference<decltype(*view.begin())>::value,
+      "must return an entry by value, so that it can outlive the view");
 #if defined(__cpp_lib_concepts)
   static_assert(std::random_access_iterator<iterator>, "must be a random access iterator");
 #endif

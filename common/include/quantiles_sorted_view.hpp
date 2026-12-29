@@ -30,12 +30,8 @@ namespace datasketches {
 
 /**
  * Sorted view for quantiles sketches (REQ, KLL and Quantiles).
- * For non-arithmetic types, the view refers to the items of the sketch it came from,
- * so it must not be used after that sketch is updated, merged, assigned to, moved or destroyed.
- *
- * <p>Iterators of the view, and references obtained through them, must not be used after the view
- * is assigned to or destroyed. In particular, do not keep a reference to an entry of a temporary view:
- * keep the view in a variable, or copy the entry.
+ * For non-arithmetic types, the view and its entries refer to the items of the sketch it came from,
+ * so they must not be used after that sketch is updated, merged, assigned to, moved or destroyed.
  */
 template<
   typename T,
@@ -231,7 +227,7 @@ public:
   using value_type = typename std::conditional<std::is_arithmetic<T>::value, typename Base::value_type, std::pair<const T&, const uint64_t>>::type;
   using difference_type = typename Base::difference_type;
   using pointer = typename std::conditional<std::is_arithmetic<T>::value, const value_type*, const return_value_holder<value_type>>::type;
-  using reference = typename std::conditional<std::is_arithmetic<T>::value, const value_type&, const value_type>::type;
+  using reference = const value_type;
   // the base class may claim to be contiguous in C++20, which is wrong for entries built on the fly
   using iterator_concept = std::random_access_iterator_tag;
 
