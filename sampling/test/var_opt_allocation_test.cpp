@@ -180,6 +180,38 @@ TEST_CASE("varopt union: the marks of a gadget that fails to deserialize are fre
   REQUIRE(test_allocator_net_allocations == 0);
 }
 
+TEST_CASE("varopt: reset after deserialize", "[var_opt_sketch][var_opt_union]") {
+  // the arrays of a small deserialized sketch can be smaller than those of a new one
+  for (int n: {1, 5, 20, 200}) {
+    CAPTURE(n);
+    test_allocator_total_bytes = 0;
+    test_allocator_net_allocations = 0;
+    {
+      var_opt_test_sketch sketch(100, var_opt_test_sketch::DEFAULT_RESIZE_FACTOR, 0);
+      for (int i = 0; i < n; ++i) sketch.update(i, 1.0 + i);
+      const auto sketch_bytes = sketch.serialize(0, test_type_serde());
+      auto sketch2 = var_opt_test_sketch::deserialize(sketch_bytes.data(), sketch_bytes.size(), test_type_serde(), 0);
+      sketch2.reset();
+      REQUIRE(sketch2.is_empty());
+      for (int i = 0; i < 300; ++i) sketch2.update(i, 1.0);
+      REQUIRE(sketch2.get_n() == 300);
+      REQUIRE(sketch2.get_num_samples() == 100);
+
+      var_opt_test_union u(100, 0);
+      u.update(sketch);
+      const auto union_bytes = u.serialize(0, test_type_serde());
+      auto u2 = var_opt_test_union::deserialize(union_bytes.data(), union_bytes.size(), test_type_serde(), 0);
+      u2.reset();
+      REQUIRE(u2.get_result().is_empty());
+      u2.update(sketch2);
+      REQUIRE(u2.get_result().get_n() == 300);
+      REQUIRE(u2.get_result().get_num_samples() == 100);
+    }
+    REQUIRE(test_allocator_total_bytes == 0);
+    REQUIRE(test_allocator_net_allocations == 0);
+  }
+}
+
 namespace {
 
 struct vo_alloc_control {
