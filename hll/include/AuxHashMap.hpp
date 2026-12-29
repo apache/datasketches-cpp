@@ -36,13 +36,15 @@ class AuxHashMap final {
     static AuxHashMap* newAuxHashMap(uint8_t lgAuxArrInts, uint8_t lgConfigK, const A& allocator);
     static AuxHashMap* newAuxHashMap(const AuxHashMap<A>& that);
 
+    // Both read the entries of an HLL_4 image. The registers of the image say which slots need an
+    // entry. Other entries are left out, so the result can have fewer entries than auxCount.
     static AuxHashMap* deserialize(const void* bytes, size_t len,
                                    uint8_t lgConfigK,
                                    uint32_t auxCount, uint8_t lgAuxArrInts,
-                                   bool srcCompact, const A& allocator);
+                                   bool srcCompact, const uint8_t* registers, const A& allocator);
     static AuxHashMap* deserialize(std::istream& is, uint8_t lgConfigK,
                                    uint32_t auxCount, uint8_t lgAuxArrInts,
-                                   bool srcCompact, const A& allocator);
+                                   bool srcCompact, const uint8_t* registers, const A& allocator);
     ~AuxHashMap() = default;
     static std::function<void(AuxHashMap<A>*)> make_deleter();
     

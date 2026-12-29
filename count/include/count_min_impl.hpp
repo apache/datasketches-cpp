@@ -21,6 +21,7 @@
 #define COUNT_MIN_IMPL_HPP_
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <random>
 #include <sstream>
@@ -109,10 +110,12 @@ uint32_t count_min_sketch<W,A>::suggest_num_buckets(double relative_error) {
    * Function to help users select a number of buckets for a given error.
    * TODO: Change this when we use only power of 2 buckets.
    */
-  if (relative_error < 0.) {
+  if (relative_error < 0 || std::isnan(relative_error)) {
     throw std::invalid_argument("Relative error must be at least 0.");
   }
-  return static_cast<uint32_t>(ceil(exp(1.0) / relative_error));
+  constexpr uint32_t max_num_buckets = (1 << 30) - 1; // the most that check_parameters accepts, with 1 hash
+  if (relative_error == 0.) return max_num_buckets; // no finite number of buckets is enough
+  return static_cast<uint32_t>(std::min(ceil(exp(1.0) / relative_error), static_cast<double>(max_num_buckets)));
 }
 
 template<typename W, typename A>
@@ -122,7 +125,7 @@ uint8_t count_min_sketch<W,A>::suggest_num_hashes(double confidence) {
    * e.g. confidence = 1 - failure probability
    * failure probability == delta in the literature.
    */
-  if (confidence < 0. || confidence > 1.0) {
+  if (confidence < 0. || confidence > 1.0 || std::isnan(confidence)) {
     throw std::invalid_argument("Confidence must be between 0 and 1.0 (inclusive).");
   }
   if (confidence == 1.0) return MAX_NUM_HASHES; // no finite number of hashes is enough
@@ -233,8 +236,7 @@ W count_min_sketch<W,A>::get_upper_bound(const std::string& item) const {
 
 template<typename W, typename A>
 W count_min_sketch<W,A>::get_upper_bound(const void* item, size_t size) const {
-  if (size == 0) { return 0; } // empty items are not inserted into the sketch
-  return static_cast<W>(get_estimate(item, size) + get_relative_error() * get_total_weight());
+  return get_estimate(item, size);
 }
 
 template<typename W, typename A>
@@ -251,8 +253,13 @@ W count_min_sketch<W,A>::get_lower_bound(const std::string& item) const {
 
 template<typename W, typename A>
 W count_min_sketch<W,A>::get_lower_bound(const void* item, size_t size) const {
-  if (size == 0) { return 0; } // empty items are not inserted into the sketch
-  return get_estimate(item, size);
+  const W estimate = get_estimate(item, size);
+  const W total_weight = get_total_weight();
+  if (is_nonpositive(estimate, std::is_unsigned<W>()) || is_nonpositive(total_weight, std::is_unsigned<W>())) {
+    return estimate;
+  }
+  const W error = static_cast<W>(get_relative_error() * static_cast<double>(total_weight));
+  return estimate > error ? static_cast<W>(estimate - error) : static_cast<W>(0);
 }
 
 template<typename W, typename A>
