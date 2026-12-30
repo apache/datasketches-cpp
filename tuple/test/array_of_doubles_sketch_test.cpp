@@ -395,4 +395,14 @@ TEST_CASE("aod sketch: deserialize checks theta of a sketch with no entries", "[
   }
 }
 
+TEST_CASE("aod sketch: tiny sampling probability gives a valid theta", "[tuple_sketch]") {
+  auto update_sketch = update_array_of_doubles_sketch::builder().set_p(1e-30f).build();
+  update_sketch.update(1, std::vector<double>{1});
+  const auto bytes = update_sketch.compact().serialize();
+  const auto sketch = compact_array_of_doubles_sketch::deserialize(bytes.data(), bytes.size());
+  REQUIRE_FALSE(sketch.is_empty());
+  REQUIRE(sketch.get_theta64() == 1);
+  REQUIRE(sketch.get_estimate() == 0);
+}
+
 } /* namespace datasketches */

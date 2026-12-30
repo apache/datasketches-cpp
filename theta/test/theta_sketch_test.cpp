@@ -24,6 +24,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 #include <catch2/catch.hpp>
 #include <theta_sketch.hpp>
@@ -1267,6 +1268,27 @@ TEST_CASE("theta sketch: theta is checked when an image is read or wrapped", "[t
       REQUIRE(compact_theta_sketch::deserialize(bytes.data(), bytes.size()).get_theta64() == theta);
       REQUIRE(from_stream(bytes).get_theta64() == theta);
       REQUIRE(wrapped_compact_theta_sketch::wrap(bytes.data(), bytes.size()).get_theta64() == theta);
+    }
+  }
+}
+
+TEST_CASE("theta sketch: tiny sampling probability gives a valid theta", "[theta_sketch]") {
+  // p * MAX_THETA is below 1
+  for (const float p: {1e-19f, 1e-30f, std::numeric_limits<float>::min()}) {
+    CAPTURE(p);
+    auto update_sketch = update_theta_sketch::builder().set_p(p).build();
+    for (int i = 0; i < 2; ++i) { // as built, then after reset
+      CAPTURE(i);
+      update_sketch.update(1);
+      REQUIRE_FALSE(update_sketch.is_empty());
+      REQUIRE(update_sketch.get_num_retained() == 0);
+      REQUIRE(update_sketch.get_theta64() == 1);
+      REQUIRE(update_sketch.get_estimate() == 0);
+      const auto bytes = update_sketch.compact().serialize();
+      const auto sketch = compact_theta_sketch::deserialize(bytes.data(), bytes.size());
+      REQUIRE_FALSE(sketch.is_empty());
+      REQUIRE(sketch.get_theta64() == 1);
+      update_sketch.reset();
     }
   }
 }

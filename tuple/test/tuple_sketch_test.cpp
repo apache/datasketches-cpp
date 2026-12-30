@@ -707,4 +707,14 @@ TEST_CASE("tuple sketch: deserialize checks theta of a sketch with no entries", 
   REQUIRE(from_stream().get_theta64() == 1);
 }
 
+TEST_CASE("tuple sketch: tiny sampling probability gives a valid theta", "[tuple_sketch]") {
+  auto update_sketch = update_tuple_sketch<float>::builder().set_p(1e-30f).build();
+  update_sketch.update(1, 1.0f);
+  const auto bytes = update_sketch.compact().serialize();
+  const auto sketch = compact_tuple_sketch<float>::deserialize(bytes.data(), bytes.size());
+  REQUIRE_FALSE(sketch.is_empty());
+  REQUIRE(sketch.get_theta64() == 1);
+  REQUIRE(sketch.get_estimate() == 0);
+}
+
 } /* namespace datasketches */
