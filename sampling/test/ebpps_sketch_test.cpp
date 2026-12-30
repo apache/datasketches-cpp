@@ -33,12 +33,6 @@
 #include <stdexcept>
 #include <limits>
 
-#ifdef TEST_BINARY_INPUT_PATH
-static std::string testBinaryInputPath = TEST_BINARY_INPUT_PATH;
-#else
-static std::string testBinaryInputPath = "test/";
-#endif
-
 namespace datasketches {
 
 static constexpr double EPS = 1e-13;

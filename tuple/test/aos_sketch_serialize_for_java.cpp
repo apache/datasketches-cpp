@@ -18,10 +18,10 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <initializer_list>
 
 #include "array_of_strings_sketch.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -51,7 +51,7 @@ TEST_CASE("aos sketch generate one value", "[serialize_for_java]") {
     }
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("aos_1_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("aos_1_n" + std::to_string(n));
     compact_array_of_strings_sketch(sketch).serialize(os, default_array_of_strings_serde<>());
   }
 }
@@ -71,7 +71,7 @@ TEST_CASE("aos sketch generate three values", "[serialize_for_java]") {
     }
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("aos_3_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("aos_3_n" + std::to_string(n));
     compact_array_of_strings_sketch(sketch).serialize(os, default_array_of_strings_serde<>());
   }
 }
@@ -89,7 +89,7 @@ TEST_CASE("aos sketch generate non-empty no entries", "[serialize_for_java]") {
   sketch.update(hash_array_of_strings_key(key), value);
   REQUIRE_FALSE(sketch.is_empty());
   REQUIRE(sketch.get_num_retained() == 0);
-  std::ofstream os("aos_1_non_empty_no_entries_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("aos_1_non_empty_no_entries");
   compact_array_of_strings_sketch(sketch).serialize(os, default_array_of_strings_serde<>());
 }
 
@@ -107,7 +107,7 @@ TEST_CASE("aos sketch generate multi key strings", "[serialize_for_java]") {
     }
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("aos_multikey_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("aos_multikey_n" + std::to_string(n));
     compact_array_of_strings_sketch(sketch).serialize(os, default_array_of_strings_serde<>());
   }
 }
@@ -128,7 +128,7 @@ TEST_CASE("aos sketch generate unicode strings", "[serialize_for_java]") {
   );
   REQUIRE_FALSE(sketch.is_empty());
   REQUIRE(sketch.get_num_retained() == 3);
-  std::ofstream os("aos_unicode_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("aos_unicode");
   compact_array_of_strings_sketch(sketch).serialize(os, default_array_of_strings_serde<>());
 }
 
@@ -139,7 +139,7 @@ TEST_CASE("aos sketch generate empty strings", "[serialize_for_java]") {
   sketch.update(hash_array_of_strings_key(make_array({"", ""})), make_array({"", ""}));
   REQUIRE_FALSE(sketch.is_empty());
   REQUIRE(sketch.get_num_retained() == 3);
-  std::ofstream os("aos_empty_strings_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("aos_empty_strings");
   compact_array_of_strings_sketch(sketch).serialize(os, default_array_of_strings_serde<>());
 }
 

@@ -18,9 +18,9 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 
 #include "tdigest.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -29,7 +29,7 @@ TEST_CASE("tdigest double generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     tdigest_double td(100);
     for (unsigned i = 1; i <= n; ++i) td.update(i);
-    std::ofstream os("tdigest_double_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("tdigest_double_n" + std::to_string(n));
     td.serialize(os);
   }
 }
@@ -39,7 +39,7 @@ TEST_CASE("tdigest double generate with buffer", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     tdigest_double td(100);
     for (unsigned i = 1; i <= n; ++i) td.update(i);
-    std::ofstream os("tdigest_double_buf_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("tdigest_double_buf_n" + std::to_string(n));
     td.serialize(os, true);
   }
 }
@@ -49,7 +49,7 @@ TEST_CASE("tdigest float generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     tdigest_float td(100);
     for (unsigned i = 1; i <= n; ++i) td.update(i);
-    std::ofstream os("tdigest_float_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("tdigest_float_n" + std::to_string(n));
     td.serialize(os);
   }
 }
@@ -59,7 +59,7 @@ TEST_CASE("tdigest float generate with buffer", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     tdigest_float td(100);
     for (unsigned i = 1; i <= n; ++i) td.update(i);
-    std::ofstream os("tdigest_float_buf_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("tdigest_float_buf_n" + std::to_string(n));
     td.serialize(os, true);
   }
 }

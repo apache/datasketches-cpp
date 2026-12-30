@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <theta_sketch.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -30,7 +30,7 @@ TEST_CASE("theta sketch generate", "[serialize_for_java]") {
     for (unsigned i = 0; i < n; ++i) sketch.update(i);
     REQUIRE(sketch.is_empty() == (n == 0));
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("theta_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("theta_n" + std::to_string(n));
     sketch.compact().serialize(os);
   }
 }
@@ -42,7 +42,7 @@ TEST_CASE("theta sketch generate compressed", "[serialize_for_java]") {
     for (unsigned i = 0; i < n; ++i) sketch.update(i);
     REQUIRE_FALSE(sketch.is_empty());
     REQUIRE(sketch.get_estimate() == Approx(n).margin(n * 0.03));
-    std::ofstream os("theta_compressed_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("theta_compressed_n" + std::to_string(n));
     sketch.compact().serialize_compressed(os);
   }
 }
@@ -54,7 +54,7 @@ TEST_CASE("theta sketch generate non-empty no entries", "[serialize_for_java]") 
   sketch.update(1);
   REQUIRE_FALSE(sketch.is_empty());
   REQUIRE(sketch.get_num_retained() == 0);
-  std::ofstream os("theta_non_empty_no_entries_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("theta_non_empty_no_entries");
   sketch.compact().serialize(os);
 }
 

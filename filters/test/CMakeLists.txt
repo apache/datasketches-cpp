@@ -26,13 +26,6 @@ set_target_properties(bloom_filter_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" FILTERS_TEST_BINARY_PATH)
-string(APPEND FILTERS_TEST_BINARY_PATH "/")
-target_compile_definitions(bloom_filter_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${FILTERS_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME bloom_filter_test
   COMMAND bloom_filter_test

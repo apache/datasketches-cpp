@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <quantiles_sketch.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -28,7 +28,7 @@ TEST_CASE("quantiles sketch double generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     quantiles_sketch<double> sketch;
     for (unsigned i = 1; i <= n; ++i) sketch.update(i);
-    std::ofstream os("quantiles_double_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("quantiles_double_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }
@@ -48,7 +48,7 @@ TEST_CASE("quantiles sketch string generate", "[serialize_for_java]") {
   for (const unsigned n: n_arr) {
     quantiles_sketch<std::string, compare_as_number> sketch;
     for (unsigned i = 1; i <= n; ++i) sketch.update(std::to_string(i));
-    std::ofstream os("quantiles_string_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+    auto os = create_snapshot("quantiles_string_n" + std::to_string(n));
     sketch.serialize(os);
   }
 }

@@ -18,7 +18,6 @@
  */
 
 #include <istream>
-#include <fstream>
 #include <sstream>
 #include <vector>
 #include <stdexcept>
@@ -28,14 +27,9 @@
 #include <catch2/catch.hpp>
 #include <theta_sketch.hpp>
 #include "stream_count_check.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
-
-#ifdef TEST_BINARY_INPUT_PATH
-const std::string inputPath = TEST_BINARY_INPUT_PATH;
-#else
-const std::string inputPath = "test/";
-#endif
 
 TEST_CASE("theta sketch: empty", "[theta_sketch]") {
   update_theta_sketch update_sketch = update_theta_sketch::builder().build();
@@ -403,9 +397,7 @@ TEST_CASE("theta sketch: estimation", "[theta_sketch]") {
 }
 
 TEST_CASE("theta sketch: deserialize compact v1 empty from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_empty_from_java_v1.sk", std::ios::binary);
+  auto is = open_test_resource("theta_compact_empty_from_java_v1.sk");
   auto sketch = compact_theta_sketch::deserialize(is);
   REQUIRE(sketch.is_empty());
   REQUIRE_FALSE(sketch.is_estimation_mode());
@@ -417,9 +409,7 @@ TEST_CASE("theta sketch: deserialize compact v1 empty from java", "[theta_sketch
 }
 
 TEST_CASE("theta sketch: deserialize compact v2 empty from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_empty_from_java_v2.sk", std::ios::binary);
+  auto is = open_test_resource("theta_compact_empty_from_java_v2.sk");
   auto sketch = compact_theta_sketch::deserialize(is);
   REQUIRE(sketch.is_empty());
   REQUIRE_FALSE(sketch.is_estimation_mode());
@@ -431,9 +421,7 @@ TEST_CASE("theta sketch: deserialize compact v2 empty from java", "[theta_sketch
 }
 
 TEST_CASE("theta sketch: deserialize compact v1 estimation from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_estimation_from_java_v1.sk", std::ios::binary);
+  auto is = open_test_resource("theta_compact_estimation_from_java_v1.sk");
   auto sketch = compact_theta_sketch::deserialize(is);
   REQUIRE_FALSE(sketch.is_empty());
   REQUIRE(sketch.is_estimation_mode());
@@ -467,9 +455,7 @@ TEST_CASE("theta sketch: deserialize compact v1 estimation from java", "[theta_s
 }
 
 TEST_CASE("theta sketch: deserialize compact v2 estimation from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_estimation_from_java_v2.sk", std::ios::binary);
+  auto is = open_test_resource("theta_compact_estimation_from_java_v2.sk");
   auto sketch = compact_theta_sketch::deserialize(is);
   REQUIRE_FALSE(sketch.is_empty());
   REQUIRE(sketch.is_estimation_mode());
@@ -524,11 +510,6 @@ void check_stream_reader_matches_bytes_reader(const std::vector<uint8_t>& image)
   REQUIRE(std::equal(from_stream.begin(), from_stream.end(), from_bytes.begin()));
 }
 
-std::vector<uint8_t> read_image_file(const std::string& name) {
-  std::ifstream is(inputPath + name, std::ios::binary);
-  return std::vector<uint8_t>((std::istreambuf_iterator<char>(is)), std::istreambuf_iterator<char>());
-}
-
 } // namespace
 
 TEST_CASE("theta sketch: stream and bytes readers decode every serial version the same way", "[theta_sketch]") {
@@ -543,7 +524,7 @@ TEST_CASE("theta sketch: stream and bytes readers decode every serial version th
   for (const char* name: {"theta_compact_empty_from_java_v1.sk", "theta_compact_empty_from_java_v2.sk",
       "theta_compact_estimation_from_java_v1.sk", "theta_compact_estimation_from_java_v2.sk"}) {
     CAPTURE(name);
-    check_stream_reader_matches_bytes_reader(read_image_file(name));
+    check_stream_reader_matches_bytes_reader(read_test_resource_bytes(name));
   }
 
   // legacy empty form: 3 preamble longs, written by Java before 1.0.0 for sketches with p < 1
@@ -722,18 +703,7 @@ TEST_CASE("theta sketch: conversion constructor and wrapped compact", "[theta_sk
 }
 
 TEST_CASE("theta sketch: wrap compact v1 empty from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_empty_from_java_v1.sk", std::ios::binary | std::ios::ate);
-
-  std::vector<uint8_t> buf;
-  if(is) {
-      auto size = is.tellg();
-      buf.reserve(size);
-      buf.assign(size, 0);
-      is.seekg(0, std::ios_base::beg);
-      is.read((char*)(buf.data()), buf.size());
-  }
+  const auto buf = read_test_resource_bytes("theta_compact_empty_from_java_v1.sk");
 
   auto sketch = wrapped_compact_theta_sketch::wrap(buf.data(), buf.size());
   REQUIRE(sketch.is_empty());
@@ -746,18 +716,7 @@ TEST_CASE("theta sketch: wrap compact v1 empty from java", "[theta_sketch]") {
 }
 
 TEST_CASE("theta sketch: wrap compact v2 empty from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_empty_from_java_v2.sk", std::ios::binary | std::ios::ate);
-
-  std::vector<uint8_t> buf;
-  if(is) {
-      auto size = is.tellg();
-      buf.reserve(size);
-      buf.assign(size, 0);
-      is.seekg(0, std::ios_base::beg);
-      is.read((char*)(buf.data()), buf.size());
-  }
+  const auto buf = read_test_resource_bytes("theta_compact_empty_from_java_v2.sk");
 
   auto sketch = wrapped_compact_theta_sketch::wrap(buf.data(), buf.size());
   REQUIRE(sketch.is_empty());
@@ -770,17 +729,7 @@ TEST_CASE("theta sketch: wrap compact v2 empty from java", "[theta_sketch]") {
 }
 
 TEST_CASE("theta sketch: wrap compact v1 estimation from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_estimation_from_java_v1.sk", std::ios::binary | std::ios::ate);
-  std::vector<uint8_t> buf;
-  if(is) {
-      auto size = is.tellg();
-      buf.reserve(size);
-      buf.assign(size, 0);
-      is.seekg(0, std::ios_base::beg);
-      is.read((char*)(buf.data()), buf.size());
-  }
+  const auto buf = read_test_resource_bytes("theta_compact_estimation_from_java_v1.sk");
 
   auto sketch = wrapped_compact_theta_sketch::wrap(buf.data(), buf.size());
   REQUIRE_FALSE(sketch.is_empty());
@@ -815,17 +764,7 @@ TEST_CASE("theta sketch: wrap compact v1 estimation from java", "[theta_sketch]"
 }
 
 TEST_CASE("theta sketch: wrap compact v2 estimation from java", "[theta_sketch]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(inputPath + "theta_compact_estimation_from_java_v2.sk", std::ios::binary | std::ios::ate);
-  std::vector<uint8_t> buf;
-  if(is) {
-      auto size = is.tellg();
-      buf.reserve(size);
-      buf.assign(size, 0);
-      is.seekg(0, std::ios_base::beg);
-      is.read((char*)(buf.data()), buf.size());
-  }
+  const auto buf = read_test_resource_bytes("theta_compact_estimation_from_java_v2.sk");
 
   auto sketch = wrapped_compact_theta_sketch::wrap(buf.data(), buf.size());
   REQUIRE_FALSE(sketch.is_empty());
@@ -1076,8 +1015,7 @@ TEST_CASE("theta sketch: stream reader allocates as the data arrives", "[theta_s
   check_stream_counts(v4.str(), deserialize);
   for (const char* name: {"theta_compact_estimation_from_java_v1.sk", "theta_compact_estimation_from_java_v2.sk"}) {
     CAPTURE(name);
-    std::ifstream is(inputPath + name, std::ios::binary);
-    REQUIRE(is.good());
+    auto is = open_test_resource(name);
     std::stringstream image;
     image << is.rdbuf();
     check_stream_counts(image.str(), deserialize);

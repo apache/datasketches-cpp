@@ -19,10 +19,10 @@
 
 #include <catch2/catch.hpp>
 #include <algorithm>
-#include <fstream>
 
 #include "bloom_filter.hpp"
 #include "common_defs.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -37,7 +37,7 @@ TEST_CASE("bloom filter generate", "[serialize_for_java]") {
       if (n > 0) bf.update(std::nan("1")); // include a NaN if non-empty
       REQUIRE(bf.is_empty() == (n == 0));
       REQUIRE((bf.is_empty() || (bf.get_bits_used() > n / 10)));
-      std::ofstream os("bf_n" + std::to_string(n) + "_h" + std::to_string(num_hashes) + "_cpp.sk", std::ios::binary);
+      auto os = create_snapshot("bf_n" + std::to_string(n) + "_h" + std::to_string(num_hashes));
       bf.serialize(os);
     }
   }

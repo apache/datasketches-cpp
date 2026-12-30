@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <var_opt_union.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -49,7 +49,7 @@ TEST_CASE("var opt union double sampling", "[serialize_for_java]") {
   REQUIRE(result.get_k() >= k_small);
   REQUIRE(result.get_n() == 97);
 
-  std::ofstream os("varopt_union_double_sampling_cpp.sk", std::ios::binary);
+  auto os = create_snapshot("varopt_union_double_sampling");
   u.serialize(os);
 }
 

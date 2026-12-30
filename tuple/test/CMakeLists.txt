@@ -23,13 +23,6 @@ set_target_properties(tuple_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" THETA_TEST_BINARY_PATH)
-string(APPEND THETA_TEST_BINARY_PATH "/")
-target_compile_definitions(tuple_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${THETA_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME tuple_test
   COMMAND tuple_test

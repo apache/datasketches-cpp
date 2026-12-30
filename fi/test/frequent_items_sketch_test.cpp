@@ -30,12 +30,6 @@
 #include "frequent_items_sketch.hpp"
 #include <undersized_serde.hpp>
 
-#ifdef TEST_BINARY_INPUT_PATH
-static std::string testBinaryInputPath = TEST_BINARY_INPUT_PATH;
-#else
-static std::string testBinaryInputPath = "test/";
-#endif
-
 namespace datasketches {
 
 TEST_CASE("frequent items: invalid k", "[frequent_items_sketch]") {

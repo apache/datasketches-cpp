@@ -18,8 +18,8 @@
  */
 
 #include <catch2/catch.hpp>
-#include <fstream>
 #include <hll.hpp>
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -35,15 +35,15 @@ TEST_CASE("hll sketch generate", "[serialize_for_java]") {
       hll8.update(i);
     }
     {
-      std::ofstream os("hll4_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+      auto os = create_snapshot("hll4_n" + std::to_string(n));
       hll4.serialize_compact(os);
     }
     {
-      std::ofstream os("hll6_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+      auto os = create_snapshot("hll6_n" + std::to_string(n));
       hll6.serialize_compact(os);
     }
     {
-      std::ofstream os("hll8_n" + std::to_string(n) + "_cpp.sk", std::ios::binary);
+      auto os = create_snapshot("hll8_n" + std::to_string(n));
       hll8.serialize_compact(os);
     }
   }

@@ -25,11 +25,11 @@
 #include <cstring>
 #include <initializer_list>
 #include <iostream>
-#include <fstream>
 #include <sstream>
 #include <utility>
 
 #include "tdigest.hpp"
+#include "test_data_io.hpp"
 
 namespace datasketches {
 
@@ -463,9 +463,7 @@ TEST_CASE("serialize deserialize steam and bytes equivalence with buffer", "[tdi
 }
 
 TEST_CASE("deserialize from reference implementation stream double", "[tdigest]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(std::string(TEST_BINARY_INPUT_PATH) + "tdigest_ref_k100_n10000_double.sk", std::ios::binary);
+  auto is = open_test_resource("tdigest_ref_k100_n10000_double.sk");
   const auto td = tdigest<double>::deserialize(is);
   const size_t n = 10000;
   REQUIRE(td.get_total_weight() == n);
@@ -479,9 +477,7 @@ TEST_CASE("deserialize from reference implementation stream double", "[tdigest]"
 }
 
 TEST_CASE("deserialize from reference implementation stream float", "[tdigest]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(std::string(TEST_BINARY_INPUT_PATH) + "tdigest_ref_k100_n10000_float.sk", std::ios::binary);
+  auto is = open_test_resource("tdigest_ref_k100_n10000_float.sk");
   const auto td = tdigest<float>::deserialize(is);
   const size_t n = 10000;
   REQUIRE(td.get_total_weight() == n);
@@ -495,9 +491,7 @@ TEST_CASE("deserialize from reference implementation stream float", "[tdigest]")
 }
 
 TEST_CASE("deserialize from reference implementation bytes double", "[tdigest]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(std::string(TEST_BINARY_INPUT_PATH) + "tdigest_ref_k100_n10000_double.sk", std::ios::binary);
+  auto is = open_test_resource("tdigest_ref_k100_n10000_double.sk");
   std::vector<char> bytes((std::istreambuf_iterator<char>(is)), (std::istreambuf_iterator<char>()));
   const auto td = tdigest<double>::deserialize(bytes.data(), bytes.size());
   const size_t n = 10000;
@@ -512,9 +506,7 @@ TEST_CASE("deserialize from reference implementation bytes double", "[tdigest]")
 }
 
 TEST_CASE("deserialize from reference implementation bytes float", "[tdigest]") {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(std::string(TEST_BINARY_INPUT_PATH) + "tdigest_ref_k100_n10000_float.sk", std::ios::binary);
+  auto is = open_test_resource("tdigest_ref_k100_n10000_float.sk");
   std::vector<char> bytes((std::istreambuf_iterator<char>(is)), (std::istreambuf_iterator<char>()));
   const auto td = tdigest<double>::deserialize(bytes.data(), bytes.size());
   const size_t n = 10000;

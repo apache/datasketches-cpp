@@ -54,9 +54,26 @@ target_include_directories(common_test_lib
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+# binary test data, accessed only through test_data_io.hpp
+set(SERIALIZATION_TEST_DATA_DIR "${PROJECT_SOURCE_DIR}/serialization_test_data"
+  CACHE PATH "Root of the cross-language sketch snapshots (<lang>_generated_files subdirectories)")
+file(TO_CMAKE_PATH "${SERIALIZATION_TEST_DATA_DIR}" SERIALIZATION_TEST_DATA_DIR_NORMALIZED)
+file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/test_resources" TEST_RESOURCES_DIR)
+
+target_compile_definitions(common_test_lib
+  PUBLIC
+    SERIALIZATION_TEST_DATA_DIR="${SERIALIZATION_TEST_DATA_DIR_NORMALIZED}"
+    TEST_RESOURCES_DIR="${TEST_RESOURCES_DIR}"
+)
+
+if (GENERATE)
+  file(MAKE_DIRECTORY "${SERIALIZATION_TEST_DATA_DIR_NORMALIZED}/cpp_generated_files")
+endif()
+
 target_sources(common_test_lib
   INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/postfix_increment_check.hpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_data_io.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_allocator.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_type.hpp
     ${CMAKE_CURRENT_SOURCE_DIR}/undersized_serde.hpp

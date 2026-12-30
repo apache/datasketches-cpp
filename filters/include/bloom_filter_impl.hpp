@@ -37,10 +37,10 @@
 
 namespace datasketches {
 
-static uint64_t validate_bloom_filter_num_bits_set(uint64_t num_bits_set,
-                                                   uint8_t* bit_array,
-                                                   uint64_t length_bytes,
-                                                   uint64_t dirty_bits_value)
+static inline uint64_t validate_bloom_filter_num_bits_set(uint64_t num_bits_set,
+                                                          uint8_t* bit_array,
+                                                          uint64_t length_bytes,
+                                                          uint64_t dirty_bits_value)
 {
   const uint64_t counted_bits_set = bit_array_ops::count_num_bits_set(bit_array, length_bytes);
   if (num_bits_set != dirty_bits_value && num_bits_set != counted_bits_set) {

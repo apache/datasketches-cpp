@@ -23,13 +23,6 @@ set_target_properties(req_test PROPERTIES
   CXX_STANDARD_REQUIRED YES
 )
 
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" REQ_TEST_BINARY_PATH)
-string(APPEND REQ_TEST_BINARY_PATH "/")
-target_compile_definitions(req_test
-  PRIVATE
-    TEST_BINARY_INPUT_PATH="${REQ_TEST_BINARY_PATH}"
-)
-
 add_test(
   NAME req_test
   COMMAND req_test
