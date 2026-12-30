@@ -1174,8 +1174,8 @@ TEST_CASE("theta sketch: theta is checked when an image is read or wrapped", "[t
   const auto v4 = compact_sketch.serialize_compressed();
   REQUIRE(v4[1] == 4);
   std::vector<test_image> images = {
-    {"v1", read_image_file("theta_compact_estimation_from_java_v1.sk"), 16, 8, 4},
-    {"v2", read_image_file("theta_compact_estimation_from_java_v2.sk"), 16, 8, 4},
+    {"v1", read_test_resource_bytes("theta_compact_estimation_from_java_v1.sk"), 16, 8, 4},
+    {"v2", read_test_resource_bytes("theta_compact_estimation_from_java_v2.sk"), 16, 8, 4},
     {"v3", compact_sketch.serialize(), 16, 8, 4},
     {"v4", v4, 8, 16, v4[4]}
   };
