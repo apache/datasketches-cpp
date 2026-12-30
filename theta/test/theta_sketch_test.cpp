@@ -1211,4 +1211,64 @@ TEST_CASE("theta sketch: deserialize checks the entries", "[theta_sketch]") {
   }
 }
 
+TEST_CASE("theta sketch: theta is checked when an image is read or wrapped", "[theta_sketch]") {
+  struct test_image {
+    std::string name;
+    std::vector<uint8_t> bytes;
+    size_t theta_offset;
+    size_t count_offset;
+    size_t count_size;
+  };
+  auto put_theta = [](test_image& image, uint64_t theta) {
+    std::memcpy(image.bytes.data() + image.theta_offset, &theta, sizeof(theta));
+  };
+  auto from_stream = [](const std::vector<uint8_t>& bytes) {
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return compact_theta_sketch::deserialize(s);
+  };
+
+  auto update_sketch = update_theta_sketch::builder().set_lg_k(5).build();
+  for (int i = 0; i < 1000; ++i) update_sketch.update(i);
+  REQUIRE(update_sketch.is_estimation_mode());
+  const auto compact_sketch = update_sketch.compact();
+  const auto v4 = compact_sketch.serialize_compressed();
+  REQUIRE(v4[1] == 4);
+  std::vector<test_image> images = {
+    {"v1", read_image_file("theta_compact_estimation_from_java_v1.sk"), 16, 8, 4},
+    {"v2", read_image_file("theta_compact_estimation_from_java_v2.sk"), 16, 8, 4},
+    {"v3", compact_sketch.serialize(), 16, 8, 4},
+    {"v4", v4, 8, 16, v4[4]}
+  };
+
+  for (auto& image: images) {
+    // the same image with no entries: not empty, since theta is below its maximum
+    auto no_entries = image;
+    std::fill_n(no_entries.bytes.begin() + image.count_offset, image.count_size, static_cast<uint8_t>(0));
+
+    for (auto* tested: {&image, &no_entries}) {
+      CAPTURE(image.name, tested == &no_entries);
+      for (const uint64_t theta: {static_cast<uint64_t>(0), theta_constants::MAX_THETA + 1, ~static_cast<uint64_t>(0)}) {
+        CAPTURE(theta);
+        put_theta(*tested, theta);
+        const auto& bytes = tested->bytes;
+        CHECK_THROWS_AS(compact_theta_sketch::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+        CHECK_THROWS_AS(from_stream(bytes), std::invalid_argument);
+        CHECK_THROWS_AS(wrapped_compact_theta_sketch::wrap(bytes.data(), bytes.size()), std::invalid_argument);
+      }
+    }
+
+    CAPTURE(image.name);
+    put_theta(no_entries, 1);
+    put_theta(image, theta_constants::MAX_THETA);
+    for (const auto* tested: {&image, &no_entries}) {
+      const auto& bytes = tested->bytes;
+      const uint64_t theta = tested == &image ? theta_constants::MAX_THETA : 1;
+      REQUIRE(compact_theta_sketch::deserialize(bytes.data(), bytes.size()).get_theta64() == theta);
+      REQUIRE(from_stream(bytes).get_theta64() == theta);
+      REQUIRE(wrapped_compact_theta_sketch::wrap(bytes.data(), bytes.size()).get_theta64() == theta);
+    }
+  }
+}
+
 } /* namespace datasketches */

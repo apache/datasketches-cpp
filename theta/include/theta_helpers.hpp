@@ -81,6 +81,12 @@ public:
   static void check_seed_hash(uint16_t actual, uint16_t expected) {
     check_value(actual, expected, "seed hash");
   }
+  static void check_theta(uint64_t theta) {
+    if (theta == 0 || theta > theta_constants::MAX_THETA) {
+      throw std::invalid_argument("Possible corruption: theta must be in [1, " + std::to_string(theta_constants::MAX_THETA)
+          + "], actual " + std::to_string(theta));
+    }
+  }
 };
 
 template<bool dummy>

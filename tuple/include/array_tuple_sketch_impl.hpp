@@ -173,6 +173,7 @@ auto compact_array_tuple_sketch<Array, Allocator>::parse_header(const char* ptr,
 
   uint64_t theta;
   ptr += copy_from_mem(ptr, theta);
+  checker<true>::check_theta(theta);
   uint32_t num_entries = 0;
   if (has_entries) {
     ensure_minimum_memory(size, 24);

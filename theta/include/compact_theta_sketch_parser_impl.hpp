@@ -88,6 +88,7 @@ auto compact_theta_sketch_parser<dummy>::parse_header(const void* ptr, size_t si
     if (has_theta) {
       check_memory_size(ptr, size, 16, dump_on_error);
       theta = reinterpret_cast<const uint64_t*>(ptr)[COMPACT_SKETCH_V4_THETA_U64];
+      checker<true>::check_theta(theta);
     }
     const uint8_t num_entries_bytes = reinterpret_cast<const uint8_t*>(ptr)[COMPACT_SKETCH_V4_NUM_ENTRIES_BYTES_BYTE];
     check_v4_num_entries_bytes(num_entries_bytes);
@@ -122,6 +123,7 @@ auto compact_theta_sketch_parser<dummy>::parse_header(const void* ptr, size_t si
       if (has_theta) {
         check_memory_size(ptr, size, (COMPACT_SKETCH_THETA_U64 + 1) * sizeof(uint64_t), dump_on_error);
         theta = reinterpret_cast<const uint64_t*>(ptr)[COMPACT_SKETCH_THETA_U64];
+        checker<true>::check_theta(theta);
       }
       if (reinterpret_cast<const uint8_t*>(ptr)[COMPACT_SKETCH_PRE_LONGS_BYTE] == 1) {
         return {false, true, seed_hash, 1, theta, reinterpret_cast<const uint64_t*>(ptr) + COMPACT_SKETCH_SINGLE_ENTRY_U64, 64};
@@ -138,6 +140,7 @@ auto compact_theta_sketch_parser<dummy>::parse_header(const void* ptr, size_t si
       check_memory_size(ptr, size, COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 * sizeof(uint64_t), dump_on_error);
       const uint32_t num_entries = reinterpret_cast<const uint32_t*>(ptr)[COMPACT_SKETCH_NUM_ENTRIES_U32];
       uint64_t theta = reinterpret_cast<const uint64_t*>(ptr)[COMPACT_SKETCH_THETA_U64];
+      checker<true>::check_theta(theta);
       bool is_empty = (num_entries == 0) && (theta == theta_constants::MAX_THETA);
       if (is_empty) return {true, true, seed_hash, 0, theta, nullptr, 64};
       const uint64_t* entries = reinterpret_cast<const uint64_t*>(ptr) + COMPACT_SKETCH_ENTRIES_ESTIMATION_U64;
@@ -162,6 +165,7 @@ auto compact_theta_sketch_parser<dummy>::parse_header(const void* ptr, size_t si
           check_memory_size(ptr, size, COMPACT_SKETCH_ENTRIES_ESTIMATION_U64 * sizeof(uint64_t), dump_on_error);
           const uint32_t num_entries = reinterpret_cast<const uint32_t*>(ptr)[COMPACT_SKETCH_NUM_ENTRIES_U32];
           uint64_t theta = reinterpret_cast<const uint64_t*>(ptr)[COMPACT_SKETCH_THETA_U64];
+          checker<true>::check_theta(theta);
           bool is_empty = (num_entries == 0) && (theta == theta_constants::MAX_THETA);
           if (is_empty) return {true, true, seed_hash, 0, theta, nullptr, 64};
           const uint64_t* entries = reinterpret_cast<const uint64_t*>(ptr) + COMPACT_SKETCH_ENTRIES_ESTIMATION_U64;

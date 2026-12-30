@@ -446,26 +446,23 @@ bool compact_theta_sketch_alloc<A>::is_single_item() const {
   return entries_.size() == 1 && !this->is_estimation_mode();
 }
 
-// A compact sketch holds distinct hashes in (0, theta), with theta at most MAX_THETA, and an empty sketch
-// holds none. The entries of an ordered sketch are strictly increasing, which also rules out duplicates;
+// A compact sketch holds distinct hashes in (0, theta), and an empty sketch holds none.
+// The entries of an ordered sketch are strictly increasing, which also rules out duplicates;
 // an unordered sketch is not checked for duplicates, since that would need a sort or a hash table.
+// Theta itself was checked with the preamble, so it is in [1, MAX_THETA] here.
 // The loops accumulate a flag instead of branching on each entry, so the compiler can vectorize them.
 template<typename A>
 void compact_theta_sketch_alloc<A>::check_entries() const {
-  if (theta_ > theta_constants::MAX_THETA) {
-    throw std::invalid_argument("Possible corruption: theta " + std::to_string(theta_) + " exceeds its maximum");
-  }
   if (entries_.empty()) return;
   if (is_empty_) throw std::invalid_argument("Possible corruption: an empty sketch has entries");
   const size_t n = entries_.size();
   const uint64_t* e = entries_.data();
-  bool bad;
+  bool bad = false;
   if (is_ordered_) {
     bad = e[0] == 0 || e[n - 1] >= theta_;
     for (size_t i = 1; i < n; ++i) bad |= e[i] <= e[i - 1];
   } else {
-    // e - 1 < theta - 1 is 0 < e < theta in one unsigned comparison when theta > 0
-    bad = theta_ == 0;
+    // e - 1 < theta - 1 is 0 < e < theta in one unsigned comparison, since theta > 0
     const uint64_t limit = theta_ - 1;
     for (size_t i = 0; i < n; ++i) bad |= e[i] - 1 >= limit;
   }
