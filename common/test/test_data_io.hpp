@@ -39,6 +39,7 @@
 
 #include <cstdint>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -78,16 +79,15 @@ inline std::string test_resource_path(const std::string& file_name) {
 namespace test_data_io_internal {
 
 inline std::ifstream open_for_read(const std::string& path) {
-  std::ifstream is;
+  std::ifstream is(path, std::ios::binary);
+  if (!is) throw std::runtime_error("cannot open test data file: " + path);
   is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(path, std::ios::binary);
   return is;
 }
 
 inline std::vector<uint8_t> read_all_bytes(const std::string& path) {
-  std::ifstream is;
-  is.exceptions(std::ios::failbit | std::ios::badbit);
-  is.open(path, std::ios::binary | std::ios::ate);
+  std::ifstream is = open_for_read(path);
+  is.seekg(0, std::ios::end);
   const auto size = is.tellg();
   std::vector<uint8_t> bytes(static_cast<size_t>(size));
   is.seekg(0);
@@ -124,9 +124,10 @@ inline std::vector<uint8_t> read_snapshot_bytes(snapshot_lang lang, const std::s
  * @param name the case name without language suffix or extension, such as "hll4_n10"
  */
 inline std::ofstream create_snapshot(const std::string& name) {
-  std::ofstream os;
+  const std::string path = snapshot_path(snapshot_lang::cpp, name);
+  std::ofstream os(path, std::ios::binary);
+  if (!os) throw std::runtime_error("cannot create test data file: " + path);
   os.exceptions(std::ios::failbit | std::ios::badbit);
-  os.open(snapshot_path(snapshot_lang::cpp, name), std::ios::binary);
   return os;
 }
 
