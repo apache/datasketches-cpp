@@ -356,4 +356,47 @@ TEST_CASE("aod sketch: deserialize checks the keys", "[tuple_sketch]") {
   }
 }
 
+TEST_CASE("aod sketch: deserialize checks theta of a sketch with no entries", "[tuple_sketch]") {
+  auto update_sketch = update_array_of_doubles_sketch::builder().set_p(0.001f).build();
+  const auto empty = update_sketch.compact().serialize();
+  std::vector<double> values = {1};
+  update_sketch.update(1, values);
+  REQUIRE_FALSE(update_sketch.is_empty());
+  REQUIRE(update_sketch.get_num_retained() == 0);
+  const auto no_entries = update_sketch.compact().serialize();
+
+  for (const auto* image: {&empty, &no_entries}) {
+    CAPTURE(image == &empty);
+    REQUIRE(image->size() == 16);
+    auto bytes = *image;
+    auto put_theta = [&bytes](uint64_t theta) { std::memcpy(bytes.data() + 8, &theta, sizeof(theta)); };
+    auto from_stream = [&bytes]() {
+      std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+      s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+      return compact_array_of_doubles_sketch::deserialize(s);
+    };
+
+    for (const uint64_t theta: {static_cast<uint64_t>(0), theta_constants::MAX_THETA + 1}) {
+      CAPTURE(theta);
+      put_theta(theta);
+      CHECK_THROWS_AS(compact_array_of_doubles_sketch::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+      CHECK_THROWS_AS(from_stream(), std::invalid_argument);
+    }
+
+    put_theta(1);
+    REQUIRE(compact_array_of_doubles_sketch::deserialize(bytes.data(), bytes.size()).get_theta64() == 1);
+    REQUIRE(from_stream().get_theta64() == 1);
+  }
+}
+
+TEST_CASE("aod sketch: tiny sampling probability gives a valid theta", "[tuple_sketch]") {
+  auto update_sketch = update_array_of_doubles_sketch::builder().set_p(1e-30f).build();
+  update_sketch.update(1, std::vector<double>{1});
+  const auto bytes = update_sketch.compact().serialize();
+  const auto sketch = compact_array_of_doubles_sketch::deserialize(bytes.data(), bytes.size());
+  REQUIRE_FALSE(sketch.is_empty());
+  REQUIRE(sketch.get_theta64() == 1);
+  REQUIRE(sketch.get_estimate() == 0);
+}
+
 } /* namespace datasketches */

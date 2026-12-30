@@ -680,4 +680,41 @@ TEST_CASE("tuple sketch: preamble length is checked on deserialize", "[tuple_ske
   }
 }
 
+TEST_CASE("tuple sketch: deserialize checks theta of a sketch with no entries", "[tuple_sketch]") {
+  // with p < 1 an update makes the sketch non-empty even if its key is not retained
+  auto update_sketch = update_tuple_sketch<float>::builder().set_p(0.001f).build();
+  update_sketch.update(1, 1.0f);
+  REQUIRE_FALSE(update_sketch.is_empty());
+  REQUIRE(update_sketch.get_num_retained() == 0);
+  auto bytes = update_sketch.compact().serialize();
+  REQUIRE(bytes.size() == 24); // 3 preamble longs, theta at byte 16
+  auto put_theta = [&bytes](uint64_t theta) { std::memcpy(bytes.data() + 16, &theta, sizeof(theta)); };
+  auto from_stream = [&bytes]() {
+    std::stringstream s(std::ios::in | std::ios::out | std::ios::binary);
+    s.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return compact_tuple_sketch<float>::deserialize(s);
+  };
+
+  for (const uint64_t theta: {static_cast<uint64_t>(0), theta_constants::MAX_THETA + 1}) {
+    CAPTURE(theta);
+    put_theta(theta);
+    CHECK_THROWS_AS(compact_tuple_sketch<float>::deserialize(bytes.data(), bytes.size()), std::invalid_argument);
+    CHECK_THROWS_AS(from_stream(), std::invalid_argument);
+  }
+
+  put_theta(1);
+  REQUIRE(compact_tuple_sketch<float>::deserialize(bytes.data(), bytes.size()).get_theta64() == 1);
+  REQUIRE(from_stream().get_theta64() == 1);
+}
+
+TEST_CASE("tuple sketch: tiny sampling probability gives a valid theta", "[tuple_sketch]") {
+  auto update_sketch = update_tuple_sketch<float>::builder().set_p(1e-30f).build();
+  update_sketch.update(1, 1.0f);
+  const auto bytes = update_sketch.compact().serialize();
+  const auto sketch = compact_tuple_sketch<float>::deserialize(bytes.data(), bytes.size());
+  REQUIRE_FALSE(sketch.is_empty());
+  REQUIRE(sketch.get_theta64() == 1);
+  REQUIRE(sketch.get_estimate() == 0);
+}
+
 } /* namespace datasketches */

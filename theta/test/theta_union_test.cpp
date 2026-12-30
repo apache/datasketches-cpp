@@ -153,4 +153,16 @@ TEST_CASE("theta union: larger K", "[theta_union]") {
   REQUIRE(result2.get_estimate() == update_sketch3.get_estimate());
 }
 
+TEST_CASE("theta union: result with a tiny sampling probability can be deserialized", "[theta_union]") {
+  auto update_sketch = update_theta_sketch::builder().build();
+  update_sketch.update(1);
+  auto u = theta_union::builder().set_p(1e-30f).build();
+  u.update(update_sketch);
+  const auto bytes = u.get_result().serialize();
+  const auto sketch = compact_theta_sketch::deserialize(bytes.data(), bytes.size());
+  REQUIRE_FALSE(sketch.is_empty());
+  REQUIRE(sketch.get_num_retained() == 0);
+  REQUIRE(sketch.get_theta64() == 1);
+}
+
 } /* namespace datasketches */

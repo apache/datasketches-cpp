@@ -81,6 +81,12 @@ public:
   static void check_seed_hash(uint16_t actual, uint16_t expected) {
     check_value(actual, expected, "seed hash");
   }
+  static void check_theta(uint64_t theta) {
+    if (theta == 0 || theta > theta_constants::MAX_THETA) {
+      throw std::invalid_argument("Possible corruption: theta must be in [1, " + std::to_string(theta_constants::MAX_THETA)
+          + "], actual " + std::to_string(theta));
+    }
+  }
 };
 
 template<bool dummy>
@@ -88,8 +94,9 @@ class theta_build_helper{
 public:
   // consistent way of initializing theta from p
   // avoids multiplication if p == 1 since it might not yield MAX_THETA exactly
+  // the result is at least 1: a tiny p would round down to 0, which is not a valid theta
   static uint64_t starting_theta_from_p(float p) {
-    if (p < 1) return static_cast<uint64_t>(static_cast<double>(theta_constants::MAX_THETA) * p);
+    if (p < 1) return std::max<uint64_t>(1, static_cast<uint64_t>(static_cast<double>(theta_constants::MAX_THETA) * p));
     return theta_constants::MAX_THETA;
   }
 
