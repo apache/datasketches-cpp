@@ -91,7 +91,8 @@ template<typename T, typename K, typename A>
 template<typename FwdVector>
 void density_sketch<T, K, A>::update(FwdVector&& point) {
   if (point.size() != dim_) throw std::invalid_argument("dimension mismatch");
-  while (num_retained_ >= k_ * levels_.size()) compact();
+  check_n_increase(1);
+  compact_as_needed();
   levels_[0].push_back(std::forward<FwdVector>(point));
   ++num_retained_;
   ++n_;
@@ -102,6 +103,7 @@ template<typename FwdSketch>
 void density_sketch<T, K, A>::merge(FwdSketch&& other) {
   if (other.is_empty()) return;
   if (other.dim_ != dim_) throw std::invalid_argument("dimension mismatch");
+  check_n_increase(other.n_);
   while (levels_.size() < other.levels_.size()) levels_.push_back(Level(levels_.get_allocator()));
   for (unsigned height = 0; height < other.levels_.size(); ++height) {
     std::copy(
@@ -112,7 +114,7 @@ void density_sketch<T, K, A>::merge(FwdSketch&& other) {
   }
   num_retained_ += other.num_retained_;
   n_ += other.n_;
-  while (num_retained_ >= k_ * levels_.size()) compact();
+  compact_as_needed();
 }
 
 template<typename T, typename K, typename A>
@@ -120,8 +122,9 @@ T density_sketch<T, K, A>::get_estimate(const std::vector<T>& point) const {
   if (is_empty()) throw std::runtime_error("operation is undefined for an empty sketch");
   T density = 0;
   for (unsigned height = 0; height < levels_.size(); ++height) {
+    const T weight = static_cast<T>(1ULL << height);
     for (const auto& p: levels_[height]) {
-      density += (1 << height) * kernel_(p, point) / n_;
+      density += weight * kernel_(p, point) / n_;
     }
   }
   return density;
@@ -133,15 +136,21 @@ A density_sketch<T, K, A>::get_allocator() const {
 }
 
 template<typename T, typename K, typename A>
-void density_sketch<T, K, A>::compact() {
-  for (unsigned height = 0; height < levels_.size(); ++height) {
+void density_sketch<T, K, A>::compact_as_needed() {
+  while (num_retained_ >= k_ * levels_.size() && compact()) {}
+}
+
+template<typename T, typename K, typename A>
+bool density_sketch<T, K, A>::compact() {
+  for (unsigned height = 0; height < levels_.size() && height + 1 < density_constants::MAX_LEVELS; ++height) {
     if (levels_[height].size() >= k_) {
       if (height + 1 >= levels_.size()) levels_.push_back(Level(levels_.get_allocator()));
       compact_level(height);
       while (levels_.size() > 1 && levels_.back().empty()) levels_.pop_back();
-      break;
+      return true;
     }
   }
+  return false;
 }
 
 template<typename T, typename K, typename A>
@@ -292,11 +301,14 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(std::istream& is, c
   const auto num_retained = read<uint32_t>(is);
   check_num_retained(num_retained);
   const auto n = read<uint64_t>(is);
+  if (!is.good()) throw std::runtime_error("error reading from std::istream");
+  check_n(n, num_retained);
 
   // levels arrays
   Levels levels(allocator);
   int64_t num_to_read = num_retained; // num_retrained is uint32_t so this allows error checking
   while (num_to_read > 0) {
+    check_num_levels(levels.size());
     const auto level_size = read<uint32_t>(is);
     if (!is.good()) throw std::runtime_error("error reading from std::istream");
     check_level_size(level_size, num_to_read);
@@ -356,6 +368,7 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
   check_num_retained(num_retained);
   uint64_t n;
   ptr += copy_from_mem(ptr, n);
+  check_n(n, num_retained);
 
   // Predicting the number of levels seems hard so determining the exact remaining
   // size is also hard. But we need at least num_retained * dim * sizeof(T)
@@ -368,6 +381,7 @@ density_sketch<T, K, A> density_sketch<T, K, A>::deserialize(const void* bytes, 
   Levels levels(allocator);
   int64_t num_to_read = num_retained; // num_retained is uint32_t so this allows error checking
   while (num_to_read > 0) {
+    check_num_levels(levels.size());
     ensure_minimum_memory(end_ptr - ptr, sizeof(uint32_t));
     uint32_t level_size;
     ptr += copy_from_mem(ptr, level_size);
@@ -408,6 +422,30 @@ template<typename T, typename K, typename A>
 void density_sketch<T, K, A>::check_num_retained(uint32_t num_retained) {
   if (num_retained == 0) {
     throw std::invalid_argument("Possible corruption: a non-empty sketch must retain at least one item");
+  }
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_n(uint64_t n, uint32_t num_retained) {
+  // every update adds one retained point, and a compaction never adds any
+  if (n < num_retained || n > density_constants::MAX_N) {
+    throw std::invalid_argument("Possible corruption: n must be from " + std::to_string(num_retained)
+        + " (the number of retained items) to 2^63 - 1, got " + std::to_string(n));
+  }
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_num_levels(size_t num_levels) {
+  if (num_levels >= density_constants::MAX_LEVELS) {
+    throw std::invalid_argument("Possible corruption: more than " + std::to_string(density_constants::MAX_LEVELS)
+        + " levels");
+  }
+}
+
+template<typename T, typename K, typename A>
+void density_sketch<T, K, A>::check_n_increase(uint64_t increase) const {
+  if (n_ > density_constants::MAX_N || increase > density_constants::MAX_N - n_) {
+    throw std::overflow_error("n would exceed 2^63 - 1");
   }
 }
 

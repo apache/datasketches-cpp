@@ -30,6 +30,14 @@
 
 namespace datasketches {
 
+/// Density sketch constants
+namespace density_constants {
+  /// maximum length of the input stream
+  const uint64_t MAX_N = (1ULL << 63) - 1;
+  /// maximum number of levels, so that the weight of a point, 2^height, is at most 2^62
+  const unsigned MAX_LEVELS = 63;
+}
+
 template<typename T>
 struct gaussian_kernel {
   // any two vectors of T, so the sketch's points can use its allocator
@@ -113,6 +121,7 @@ public:
   /**
    * Updates this sketch with a given point.
    * @param point given point
+   * @throw std::overflow_error if n would exceed density_constants::MAX_N, in which case the sketch is unchanged
    */
   template<typename FwdVector>
   void update(FwdVector&& point);
@@ -120,6 +129,7 @@ public:
   /**
    * Merges another sketch into this one.
    * @param other sketch to merge into this one
+   * @throw std::overflow_error if n would exceed density_constants::MAX_N, in which case the sketch is unchanged
    */
   template<typename FwdSketch>
   void merge(FwdSketch&& other);
@@ -214,9 +224,15 @@ private:
   uint64_t n_;
   Levels levels_;
 
-  void compact();
+  // compacts levels until fewer than k points per level are retained on average, or none can be compacted
+  void compact_as_needed();
+  // compacts the lowest level that has at least k points
+  // returns false if there is none below the highest level allowed
+  bool compact();
   void compact_level(unsigned height);
 
+  // throws std::overflow_error if n_ + increase would exceed density_constants::MAX_N
+  void check_n_increase(uint64_t increase) const;
   static void check_k(uint16_t k);
   static void check_serial_version(uint8_t serial_version);
   static void check_family_id(uint8_t family_id, uint8_t serial_version);
@@ -225,6 +241,10 @@ private:
   static void check_points_fit(size_t bytes_available, uint32_t num_points, size_t pt_size);
   static void check_dim(uint32_t dim);
   static void check_num_retained(uint32_t num_retained);
+  // a sketch that is not empty has n from num_retained to density_constants::MAX_N
+  static void check_n(uint64_t n, uint32_t num_retained);
+  // throws unless one more level can be added to num_levels levels
+  static void check_num_levels(size_t num_levels);
   static void check_level_size(uint32_t level_size, int64_t num_to_read);
 
   density_sketch(uint16_t k, uint32_t dim, uint32_t num_retained, uint64_t n, Levels&& levels,
