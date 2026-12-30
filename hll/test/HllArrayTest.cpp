@@ -329,10 +329,10 @@ TEST_CASE("hll array: HLL_4 aux entries are checked against the registers", "[hl
 
     REQUIRE_NOTHROW(deserialize_image(image, stream));
   }
-  SECTION("rejects an aux table larger than the sketch") {
+  SECTION("rejects an aux table that is too large") {
     if (!compact) {
-      image[hll_constants::LG_ARR_BYTE] = 5;
-      image.resize(aux_start + (1 << 5) * sizeof(uint32_t), 0);
+      image[hll_constants::LG_ARR_BYTE] = 6; // at most lg_k + 1
+      image.resize(aux_start + (1 << 6) * sizeof(uint32_t), 0);
       REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
     }
   }
@@ -747,6 +747,27 @@ TEST_CASE("hll array: HLL_4 register values above 63 are rejected", "[hll_array]
   } else {
     REQUIRE_THROWS_AS(deserialize_image(image, stream), std::invalid_argument);
   }
+}
+
+TEST_CASE("hll array: HLL_4 with an exception in most registers", "[hll_array]") {
+  // the aux table grows when it is more than 75% full, so it can have 2^(lg_k + 1) slots
+  hll_sketch sketch(4, HLL_4);
+  // register 15 stays at 0, so the others are exceptions
+  for (uint32_t slot = 0; slot < 15; ++slot) {
+    sketch.update(item_for_slot(slot, 18, 63));
+    for (const bool compact: {true, false}) {
+      CAPTURE(slot, compact);
+      const auto bytes = compact ? sketch.serialize_compact() : sketch.serialize_updatable();
+      const auto from_bytes = hll_sketch::deserialize(bytes.data(), bytes.size());
+      REQUIRE(from_bytes.get_estimate() == sketch.get_estimate());
+      REQUIRE(from_bytes.serialize_compact() == sketch.serialize_compact());
+      std::istringstream is(std::string(bytes.begin(), bytes.end()));
+      const auto from_stream = hll_sketch::deserialize(is);
+      REQUIRE(from_stream.get_estimate() == sketch.get_estimate());
+      REQUIRE(from_stream.serialize_compact() == sketch.serialize_compact());
+    }
+  }
+  REQUIRE(sketch.serialize_updatable()[hll_constants::LG_ARR_BYTE] == 5);
 }
 
 } /* namespace datasketches */

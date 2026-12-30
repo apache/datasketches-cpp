@@ -68,9 +68,9 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(const void* bytes, size_t len,
   }
   
   // lgArrInts comes from the image and is used as a shift count; an aux table
-  // larger than 2^lgConfigK entries cannot occur
-  if (lgArrInts > lgConfigK) {
-    throw std::invalid_argument("Possible corruption: AuxHashMap size exceeds lg_k");
+  // grows when it is more than 75% full, so it never has more than 2^(lgConfigK + 1) slots
+  if (lgArrInts > lgConfigK + 1) {
+    throw std::invalid_argument("Possible corruption: AuxHashMap size exceeds its maximum for lg_k");
   }
   const uint32_t configKmask = (1 << lgConfigK) - 1;
   auto getSlotNo = [configKmask](uint32_t pair) {
@@ -144,9 +144,9 @@ AuxHashMap<A>* AuxHashMap<A>::deserialize(std::istream& is, uint8_t lgConfigK,
   }
 
   // lgArrInts comes from the image and is used as a shift count; an aux table
-  // larger than 2^lgConfigK entries cannot occur
-  if (lgArrInts > lgConfigK) {
-    throw std::invalid_argument("Possible corruption: AuxHashMap size exceeds lg_k");
+  // grows when it is more than 75% full, so it never has more than 2^(lgConfigK + 1) slots
+  if (lgArrInts > lgConfigK + 1) {
+    throw std::invalid_argument("Possible corruption: AuxHashMap size exceeds its maximum for lg_k");
   }
   AuxHashMap<A>* auxHashMap = newAuxHashMap(lgArrInts, lgConfigK, allocator);
   typedef std::unique_ptr<AuxHashMap<A>, std::function<void(AuxHashMap<A>*)>> aux_hash_map_ptr;
