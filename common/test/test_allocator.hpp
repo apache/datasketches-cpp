@@ -33,6 +33,8 @@ extern long long test_allocator_net_allocations;
 // if positive, an allocation of more bytes than this throws std::bad_alloc and is counted in test_allocator_rejected
 extern long long test_allocator_max_bytes;
 extern long long test_allocator_rejected;
+// if positive, each allocation takes 1 off, and the one that takes it to 0 throws std::bad_alloc
+extern long long test_allocator_countdown;
 
 template <class T> class test_allocator {
 public:
@@ -69,6 +71,7 @@ public:
   }
 
   pointer allocate(size_type n, const_pointer = 0) {
+    if (test_allocator_countdown > 0 && --test_allocator_countdown == 0) throw std::bad_alloc();
     if (test_allocator_max_bytes > 0 && n > static_cast<size_type>(test_allocator_max_bytes) / sizeof(value_type)) {
       ++test_allocator_rejected;
       throw std::bad_alloc();

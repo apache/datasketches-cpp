@@ -91,16 +91,24 @@ private:
     std::fill(array_, array_ + size_, value);
   }
   void init_values(const T& value, std::false_type) {
-    for (uint8_t i = 0; i < size_; ++i) {
-      alloc_traits::construct(allocator_, array_ + i, value);
-    }
+    construct_values([&value](uint8_t) -> const T& { return value; });
   }
   void copy_from(const array& other, std::true_type) {
     std::copy(other.array_, other.array_ + size_, array_);
   }
   void copy_from(const array& other, std::false_type) {
-    for (uint8_t i = 0; i < size_; ++i) {
-      alloc_traits::construct(allocator_, array_ + i, other.array_[i]);
+    construct_values([&other](uint8_t i) -> const T& { return other.array_[i]; });
+  }
+  // called from the constructors: the destructor is not called if they throw
+  template<typename GetValue>
+  void construct_values(const GetValue& get_value) {
+    uint8_t i = 0;
+    try {
+      for (; i < size_; ++i) alloc_traits::construct(allocator_, array_ + i, get_value(i));
+    } catch (...) {
+      while (i > 0) alloc_traits::destroy(allocator_, array_ + --i);
+      allocator_.deallocate(array_, size_);
+      throw;
     }
   }
   void destroy_values(std::true_type) {}
