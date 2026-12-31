@@ -111,8 +111,12 @@ private:
   cpc_sketch_alloc<A> get_result_from_accumulator() const;
   cpc_sketch_alloc<A> get_result_from_bit_matrix() const;
 
+  template<typename... Args> static cpc_sketch_alloc<A>* new_sketch(const A& allocator, Args&&... args);
+  static void delete_sketch(cpc_sketch_alloc<A>* sketch);
+
   void switch_to_bit_matrix();
-  void walk_table_updating_sketch(const u32_table<A>& table);
+  static bool is_beyond_sparse(const cpc_sketch_alloc<A>& sketch);
+  static void walk_table_updating_sketch(const u32_table<A>& table, cpc_sketch_alloc<A>& sketch);
   void or_table_into_matrix(const u32_table<A>& table);
   void or_window_into_matrix(const vector_bytes& sliding_window, uint8_t offset, uint8_t src_lg_k);
   void or_matrix_into_matrix(const vector_u64& src_matrix, uint8_t src_lg_k);

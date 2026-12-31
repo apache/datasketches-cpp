@@ -36,7 +36,7 @@ bit_matrix(allocator)
   if (lg_k < cpc_constants::MIN_LG_K || lg_k > cpc_constants::MAX_LG_K) {
     throw std::invalid_argument("lg_k must be >= " + std::to_string(cpc_constants::MIN_LG_K) + " and <= " + std::to_string(cpc_constants::MAX_LG_K) + ": " + std::to_string(lg_k));
   }
-  accumulator = new (AllocCpc(allocator).allocate(1)) cpc_sketch_alloc<A>(lg_k, seed, allocator);
+  accumulator = new_sketch(allocator, lg_k, seed, allocator);
 }
 
 template<typename A>
@@ -47,7 +47,7 @@ accumulator(other.accumulator),
 bit_matrix(other.bit_matrix)
 {
   if (accumulator != nullptr) {
-    accumulator = new (AllocCpc(accumulator->get_allocator()).allocate(1)) cpc_sketch_alloc<A>(*other.accumulator);
+    accumulator = new_sketch(other.accumulator->get_allocator(), *other.accumulator);
   }
 }
 
@@ -63,11 +63,27 @@ bit_matrix(std::move(other.bit_matrix))
 
 template<typename A>
 cpc_union_alloc<A>::~cpc_union_alloc() {
-  if (accumulator != nullptr) {
-    AllocCpc allocator(accumulator->get_allocator());
-    accumulator->~cpc_sketch_alloc<A>();
-    allocator.deallocate(accumulator, 1);
+  if (accumulator != nullptr) { delete_sketch(accumulator); }
+}
+
+template<typename A>
+template<typename... Args>
+cpc_sketch_alloc<A>* cpc_union_alloc<A>::new_sketch(const A& allocator, Args&&... args) {
+  AllocCpc alloc(allocator);
+  cpc_sketch_alloc<A>* sketch = alloc.allocate(1);
+  try {
+    return new (sketch) cpc_sketch_alloc<A>(std::forward<Args>(args)...);
+  } catch (...) {
+    alloc.deallocate(sketch, 1);
+    throw;
   }
+}
+
+template<typename A>
+void cpc_union_alloc<A>::delete_sketch(cpc_sketch_alloc<A>* sketch) {
+  AllocCpc alloc(sketch->get_allocator());
+  sketch->~cpc_sketch_alloc<A>();
+  alloc.deallocate(sketch, 1);
 }
 
 template<typename A>
@@ -111,6 +127,9 @@ void cpc_union_alloc<A>::internal_update(S&& sketch) {
   const auto src_flavor = sketch.determine_flavor();
   if (cpc_sketch_alloc<A>::flavor::EMPTY == src_flavor) { return; }
 
+  // an earlier update can have failed before this step
+  if (accumulator != nullptr && is_beyond_sparse(*accumulator)) { switch_to_bit_matrix(); }
+
   if (sketch.get_lg_k() < lg_k) { reduce_k(sketch.get_lg_k()); }
   if (sketch.get_lg_k() < lg_k) { throw std::logic_error("sketch lg_k < union lg_k"); }
 
@@ -128,12 +147,9 @@ void cpc_union_alloc<A>::internal_update(S&& sketch) {
       return;
     }
 
-    walk_table_updating_sketch(sketch.surprising_value_table);
-    const auto final_dst_flavor = accumulator->determine_flavor();
+    walk_table_updating_sketch(sketch.surprising_value_table, *accumulator);
     // if the accumulator has graduated beyond sparse, switch to a bit matrix representation
-    if (final_dst_flavor != cpc_sketch_alloc<A>::flavor::EMPTY && final_dst_flavor != cpc_sketch_alloc<A>::flavor::SPARSE) {
-      switch_to_bit_matrix();
-    }
+    if (is_beyond_sparse(*accumulator)) { switch_to_bit_matrix(); }
     return;
   }
 
@@ -145,6 +161,11 @@ void cpc_union_alloc<A>::internal_update(S&& sketch) {
 
   if (cpc_sketch_alloc<A>::flavor::HYBRID != src_flavor && cpc_sketch_alloc<A>::flavor::PINNED != src_flavor
       && cpc_sketch_alloc<A>::flavor::SLIDING != src_flavor) { throw std::logic_error("wrong flavor"); }
+
+  // Allocate this before the switch to a bit matrix: the bit matrix must have
+  // enough coupons after the update, so nothing can fail between the two.
+  vector_u64 src_matrix(bit_matrix.get_allocator());
+  if (cpc_sketch_alloc<A>::flavor::SLIDING == src_flavor) { src_matrix = sketch.build_bit_matrix(); }
 
   // source is past SPARSE mode, so make sure that dest is a bit matrix
   if (accumulator != nullptr) {
@@ -166,7 +187,6 @@ void cpc_union_alloc<A>::internal_update(S&& sketch) {
   // SLIDING mode involves inverted logic, so we can't just walk the source sketch.
   // Instead, we convert it to a bitMatrix that can be OR'ed into the destination.
   if (cpc_sketch_alloc<A>::flavor::SLIDING != src_flavor) { throw std::logic_error("wrong flavor"); } // Case D
-  vector_u64 src_matrix = sketch.build_bit_matrix();
   or_matrix_into_matrix(src_matrix, sketch.get_lg_k());
 }
 
@@ -186,7 +206,6 @@ cpc_sketch_alloc<A> cpc_union_alloc<A>::get_result_from_accumulator() const {
   if (accumulator->get_num_coupons() == 0) {
     return cpc_sketch_alloc<A>(lg_k, seed, accumulator->get_allocator());
   }
-  if (accumulator->determine_flavor() != cpc_sketch_alloc<A>::flavor::SPARSE) { throw std::logic_error("wrong flavor"); }
   cpc_sketch_alloc<A> copy(*accumulator);
   copy.was_merged = true;
   return copy;
@@ -245,17 +264,21 @@ cpc_sketch_alloc<A> cpc_union_alloc<A>::get_result_from_bit_matrix() const {
 template<typename A>
 void cpc_union_alloc<A>::switch_to_bit_matrix() {
   bit_matrix = accumulator->build_bit_matrix();
-  AllocCpc allocator(accumulator->get_allocator());
-  accumulator->~cpc_sketch_alloc<A>();
-  allocator.deallocate(accumulator, 1);
+  delete_sketch(accumulator);
   accumulator = nullptr;
 }
 
 template<typename A>
-void cpc_union_alloc<A>::walk_table_updating_sketch(const u32_table<A>& table) {
+bool cpc_union_alloc<A>::is_beyond_sparse(const cpc_sketch_alloc<A>& sketch) {
+  const auto flavor = sketch.determine_flavor();
+  return flavor != cpc_sketch_alloc<A>::flavor::EMPTY && flavor != cpc_sketch_alloc<A>::flavor::SPARSE;
+}
+
+template<typename A>
+void cpc_union_alloc<A>::walk_table_updating_sketch(const u32_table<A>& table, cpc_sketch_alloc<A>& sketch) {
   const uint32_t* slots = table.get_slots();
   const uint32_t num_slots = 1 << table.get_lg_size();
-  const uint64_t dst_mask = (((1 << accumulator->get_lg_k()) - 1) << 6) | 63; // downsamples when dst lgK < src LgK
+  const uint64_t dst_mask = (((1 << sketch.get_lg_k()) - 1) << 6) | 63; // downsamples when dst lgK < src LgK
 
   // Using a golden ratio stride fixes the snowplow effect.
   const double golden = 0.6180339887498949025;
@@ -268,7 +291,7 @@ void cpc_union_alloc<A>::walk_table_updating_sketch(const u32_table<A>& table) {
     j &= num_slots - 1;
     const uint32_t row_col = slots[j];
     if (row_col != UINT32_MAX) {
-      accumulator->row_col_update(row_col & dst_mask);
+      sketch.row_col_update(row_col & dst_mask);
     }
   }
 }
@@ -315,10 +338,10 @@ void cpc_union_alloc<A>::reduce_k(uint8_t new_lg_k) {
 
   if (bit_matrix.size() > 0) { // downsample the unioner's bit matrix
     if (accumulator != nullptr) { throw std::logic_error("accumulator is not null"); }
-    vector_u64 old_matrix = std::move(bit_matrix);
-    const uint8_t old_lg_k = lg_k;
     const uint32_t new_k = 1 << new_lg_k;
-    bit_matrix = vector_u64(new_k, 0, old_matrix.get_allocator());
+    vector_u64 old_matrix(new_k, 0, bit_matrix.get_allocator()); // nothing is changed if this throws
+    bit_matrix.swap(old_matrix);
+    const uint8_t old_lg_k = lg_k;
     lg_k = new_lg_k;
     or_matrix_into_matrix(old_matrix, old_lg_k);
     return;
@@ -326,19 +349,16 @@ void cpc_union_alloc<A>::reduce_k(uint8_t new_lg_k) {
 
   if (accumulator != nullptr) { // downsample the unioner's sketch
     if (bit_matrix.size() > 0) { throw std::logic_error("bit_matrix is not expected"); }
+    // nothing is changed if this throws
+    cpc_sketch_alloc<A> new_accumulator(new_lg_k, seed, accumulator->get_allocator());
     if (!accumulator->is_empty()) {
-      cpc_sketch_alloc<A> old_accumulator(*accumulator);
-      *accumulator = cpc_sketch_alloc<A>(new_lg_k, seed, old_accumulator.get_allocator());
-      walk_table_updating_sketch(old_accumulator.surprising_value_table);
+      walk_table_updating_sketch(accumulator->surprising_value_table, new_accumulator);
     }
+    *accumulator = std::move(new_accumulator);
     lg_k = new_lg_k;
 
-    const auto final_new_flavor = accumulator->determine_flavor();
     // if the new sketch has graduated beyond sparse, convert to bit_matrix
-    if (final_new_flavor != cpc_sketch_alloc<A>::flavor::EMPTY &&
-        final_new_flavor != cpc_sketch_alloc<A>::flavor::SPARSE) {
-      switch_to_bit_matrix();
-    }
+    if (is_beyond_sparse(*accumulator)) { switch_to_bit_matrix(); }
     return;
   }
 
