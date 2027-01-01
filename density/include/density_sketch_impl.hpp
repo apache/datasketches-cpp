@@ -67,7 +67,7 @@ uint32_t density_sketch<T, K, A>::get_dim() const {
 
 template<typename T, typename K, typename A>
 bool density_sketch<T, K, A>::is_empty() const {
-  return num_retained_ == 0;
+  return n_ == 0;
 }
 
 template<typename T, typename K, typename A>
@@ -82,8 +82,7 @@ uint32_t density_sketch<T, K, A>::get_num_retained() const {
 
 template<typename T, typename K, typename A>
 bool density_sketch<T, K, A>::is_estimation_mode() const {
-  // Every compaction discards at least one point. The number of levels is no guide,
-  // because a compaction that promotes no points leaves no level above level 0.
+  // every compaction discards at least one point
   return n_ > num_retained_;
 }
 
@@ -164,7 +163,16 @@ void density_sketch<T, K, A>::compact_level(unsigned height) {
     for (unsigned j = 0; j < i; ++j) {
       delta += (bits[j] ? 1 : -1) * kernel_(level[i], level[j]);
     }
-    bits[i] = delta < 0;
+    // delta is 0 if the kernel gives 0 for all pairs, such as points far apart
+    bits[i] = delta == 0 ? random_utils::random_bit() != 0 : delta < 0;
+  }
+  // Keep at least one point and discard at least one.
+  // The points were shuffled, so changing the first one does not add a bias.
+  const auto num_kept = std::count(bits.begin(), bits.end(), true);
+  if (num_kept == 0) {
+    bits[0] = true;
+  } else if (static_cast<size_t>(num_kept) == bits.size()) {
+    bits[0] = false;
   }
   for (unsigned i = 0; i < level.size(); ++i) {
     if (bits[i]) {

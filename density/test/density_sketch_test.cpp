@@ -273,18 +273,14 @@ TEST_CASE("density sketch: no trailing empty top levels on stream round trip", "
   sketch.update(std::vector<double>{1});
   sketch.update(std::vector<double>{2});
 
-  // A zero first bit and the zero kernel discard both points, leaving only the new point in level 0.
-  const auto saved_bits = random_utils::random_bit;
-  random_utils::random_bit.seed(0);
+  // the compaction keeps one of the two points in level 1, and the new point goes to level 0
   sketch.update(std::vector<double>{3});
-  random_utils::random_bit = saved_bits;
   REQUIRE(sketch.get_n() == 3);
-  REQUIRE(sketch.get_num_retained() == 1);
-  // only level 0 is left, but points were discarded
+  REQUIRE(sketch.get_num_retained() == 2);
   REQUIRE(sketch.is_estimation_mode());
 
   const auto bytes = sketch.serialize();
-  REQUIRE(bytes.size() == 24 + sizeof(uint32_t) + sketch.get_num_retained() * sizeof(double));
+  REQUIRE(bytes.size() == 24 + 2 * sizeof(uint32_t) + sketch.get_num_retained() * sizeof(double));
   std::stringstream ss;
   sketch.serialize(ss);
   sketch.serialize(ss);
@@ -741,6 +737,47 @@ TEST_CASE("density sketch: postfix increment of an iterator", "[density_sketch]"
   density_sketch<float> sketch(10, 2);
   for (int i = 0; i < n; ++i) sketch.update(std::vector<float>{static_cast<float>(i), 1});
   check_postfix_increment(sketch.begin(), sketch.end(), sketch.get_num_retained());
+}
+
+TEST_CASE("density sketch: total weight of points that are far apart", "[density_sketch]") {
+  // the Gaussian kernel gives 0 for any two of these points
+  const int n = 1000;
+  const int num_runs = 200;
+  double total = 0;
+  for (int run = 0; run < num_runs; ++run) {
+    density_sketch<double> sketch(10, 2);
+    for (int i = 0; i < n; ++i) sketch.update(std::vector<double>{i * 100.0, 0});
+    REQUIRE(sketch.is_estimation_mode());
+    for (const auto& entry: sketch) total += static_cast<double>(entry.second);
+  }
+  // the standard error of the mean is about 0.01
+  REQUIRE(total / num_runs / n == Approx(1).margin(0.1));
+}
+
+TEST_CASE("density sketch: a compaction keeps and discards at least one point", "[density_sketch]") {
+  struct constant_kernel {
+    double value;
+    double operator()(const std::vector<double>&, const std::vector<double>&) const { return value; }
+  };
+  const double value = GENERATE(0.0, 1.0);
+  for (int run = 0; run < 200; ++run) {
+    density_sketch<double, constant_kernel> sketch1(4, 2, constant_kernel{value});
+    density_sketch<double, constant_kernel> sketch2(4, 2, constant_kernel{value});
+    for (int i = 0; i < 2; ++i) {
+      sketch1.update(std::vector<double>{i * 100.0, 0});
+      sketch2.update(std::vector<double>{i * 100.0, 100});
+    }
+    sketch1.merge(sketch2);
+    REQUIRE(sketch1.get_n() == 4);
+    REQUIRE_FALSE(sketch1.is_empty());
+    REQUIRE(sketch1.is_estimation_mode());
+    REQUIRE(sketch1.get_num_retained() >= 1);
+    REQUIRE(sketch1.get_num_retained() <= 3);
+    const auto bytes = sketch1.serialize();
+    const auto copy = density_sketch<double, constant_kernel>::deserialize(bytes.data(), bytes.size(), constant_kernel{value});
+    REQUIRE(copy.get_n() == 4);
+    REQUIRE(copy.get_num_retained() == sketch1.get_num_retained());
+  }
 }
 
 } /* namespace datasketches */
