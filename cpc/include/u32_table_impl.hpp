@@ -25,6 +25,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <climits>
+#include <new>
 
 namespace datasketches {
 
@@ -76,7 +77,13 @@ bool u32_table<A>::maybe_insert(uint32_t item) {
   slots[index] = item;
   num_items++;
   if (U32_TABLE_UPSIZE_DENOM * num_items > U32_TABLE_UPSIZE_NUMER * (1 << lg_size)) {
-    rebuild(lg_size + 1);
+    try {
+      rebuild(lg_size + 1);
+    } catch (...) {
+      slots[index] = UINT32_MAX;
+      num_items--;
+      throw;
+    }
   }
   return true;
 }
@@ -103,7 +110,11 @@ bool u32_table<A>::maybe_delete(uint32_t item) {
   }
   // shrink if necessary
   if (U32_TABLE_DOWNSIZE_DENOM * num_items < U32_TABLE_DOWNSIZE_NUMER * (1 << lg_size) && lg_size > 2) {
-    rebuild(lg_size - 1);
+    try {
+      rebuild(lg_size - 1);
+    } catch (const std::bad_alloc&) {
+      // the item is deleted already, and the larger table is still valid
+    }
   }
   return true;
 }
@@ -151,8 +162,8 @@ void u32_table<A>::rebuild(uint8_t new_lg_size) {
   const uint32_t old_size = 1 << lg_size;
   const uint32_t new_size = 1 << new_lg_size;
   if (new_size <= num_items) { throw std::logic_error("new_size <= num_items"); }
-  vector_u32 old_slots = std::move(slots);
-  slots = vector_u32(new_size, UINT32_MAX, old_slots.get_allocator());
+  vector_u32 old_slots(new_size, UINT32_MAX, slots.get_allocator()); // nothing is changed if this throws
+  slots.swap(old_slots);
   lg_size = new_lg_size;
   for (uint32_t i = 0; i < old_size; i++) {
     if (old_slots[i] != UINT32_MAX) {

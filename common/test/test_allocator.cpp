@@ -32,4 +32,7 @@ long long test_allocator_net_allocations = 0;
 long long test_allocator_max_bytes = 0;
 long long test_allocator_rejected = 0;
 
+// fails one allocation, off when 0
+long long test_allocator_countdown = 0;
+
 } /* namespace datasketches */

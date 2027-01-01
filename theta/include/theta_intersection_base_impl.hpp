@@ -38,26 +38,32 @@ template<typename SS>
 void theta_intersection_base<EN, EK, P, S, CS, A>::update(SS&& sketch) {
   if (table_.is_empty_) return;
   if (!sketch.is_empty() && sketch.get_seed_hash() != compute_seed_hash(table_.seed_)) throw std::invalid_argument("seed hash mismatch");
-  table_.is_empty_ |= sketch.is_empty();
-  table_.theta_ = table_.is_empty_ ? theta_constants::MAX_THETA : std::min(table_.theta_, sketch.get_theta64());
-  if (is_valid_ && table_.num_entries_ == 0) return;
+  // the new state is complete before anything is changed, so the intersection is unchanged if this throws
+  const bool is_empty = sketch.is_empty();
+  const uint64_t theta = is_empty ? theta_constants::MAX_THETA : std::min(table_.theta_, sketch.get_theta64());
+  if (is_valid_ && table_.num_entries_ == 0) {
+    table_.is_empty_ = is_empty;
+    table_.theta_ = theta;
+    return;
+  }
   if (sketch.get_num_retained() == 0) {
+    table_ = hash_table(0, 0, resize_factor::X1, 1, theta, table_.seed_, table_.allocator_, is_empty);
     is_valid_ = true;
-    table_ = hash_table(0, 0, resize_factor::X1, 1, table_.theta_, table_.seed_, table_.allocator_, table_.is_empty_);
     return;
   }
   if (!is_valid_) { // first update, copy or move incoming sketch
-    is_valid_ = true;
     const uint8_t lg_size = lg_size_from_count(sketch.get_num_retained(), theta_update_sketch_base<EN, EK, A>::REBUILD_THRESHOLD);
-    table_ = hash_table(lg_size, lg_size - 1, resize_factor::X1, 1, table_.theta_, table_.seed_, table_.allocator_, table_.is_empty_);
+    hash_table table(lg_size, lg_size - 1, resize_factor::X1, 1, theta, table_.seed_, table_.allocator_, is_empty);
     for (auto&& entry: sketch) {
-      auto result = table_.find(EK()(entry));
+      auto result = table.find(EK()(entry));
       if (result.second) {
         throw std::invalid_argument("duplicate key, possibly corrupted input sketch");
       }
-      table_.insert(result.first, conditional_forward<SS>(entry));
+      table.insert(result.first, conditional_forward<SS>(entry));
     }
-    if (table_.num_entries_ != sketch.get_num_retained()) throw std::invalid_argument("num entries mismatch, possibly corrupted input sketch");
+    if (table.num_entries_ != sketch.get_num_retained()) throw std::invalid_argument("num entries mismatch, possibly corrupted input sketch");
+    table_ = std::move(table);
+    is_valid_ = true;
   } else { // intersection
     const uint32_t max_matches = std::min(table_.num_entries_, sketch.get_num_retained());
     std::vector<EN, A> matched_entries(table_.allocator_);
@@ -65,12 +71,12 @@ void theta_intersection_base<EN, EK, P, S, CS, A>::update(SS&& sketch) {
     uint32_t match_count = 0;
     uint32_t count = 0;
     for (auto&& entry: sketch) {
-      if (EK()(entry) < table_.theta_) {
+      if (EK()(entry) < theta) {
         auto result = table_.find(EK()(entry));
         if (result.second) {
           if (match_count == max_matches) throw std::invalid_argument("max matches exceeded, possibly corrupted input sketch");
-          policy_(*result.first, conditional_forward<SS>(entry));
-          matched_entries.push_back(std::move(*result.first));
+          matched_entries.push_back(*result.first); // a copy, to keep the original until the end
+          policy_(matched_entries.back(), conditional_forward<SS>(entry));
           ++match_count;
         }
       } else if (sketch.is_ordered()) {
@@ -84,15 +90,16 @@ void theta_intersection_base<EN, EK, P, S, CS, A>::update(SS&& sketch) {
       throw std::invalid_argument(" fewer keys than expected, possibly corrupted input sketch");
     }
     if (match_count == 0) {
-      table_ = hash_table(0, 0, resize_factor::X1, 1, table_.theta_, table_.seed_, table_.allocator_, table_.is_empty_);
-      if (table_.theta_ == theta_constants::MAX_THETA) table_.is_empty_ = true;
+      table_ = hash_table(0, 0, resize_factor::X1, 1, theta, table_.seed_, table_.allocator_,
+          is_empty || theta == theta_constants::MAX_THETA);
     } else {
       const uint8_t lg_size = lg_size_from_count(match_count, theta_update_sketch_base<EN, EK, A>::REBUILD_THRESHOLD);
-      table_ = hash_table(lg_size, lg_size - 1, resize_factor::X1, 1, table_.theta_, table_.seed_, table_.allocator_, table_.is_empty_);
+      hash_table table(lg_size, lg_size - 1, resize_factor::X1, 1, theta, table_.seed_, table_.allocator_, is_empty);
       for (uint32_t i = 0; i < match_count; ++i) {
-        auto result = table_.find(EK()(matched_entries[i]));
-        table_.insert(result.first, std::move(matched_entries[i]));
+        auto result = table.find(EK()(matched_entries[i]));
+        table.insert(result.first, std::move(matched_entries[i]));
       }
+      table_ = std::move(table);
     }
   }
 }

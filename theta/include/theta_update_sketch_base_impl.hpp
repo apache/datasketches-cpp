@@ -43,9 +43,7 @@ seed_(seed),
 entries_(nullptr)
 {
   if (lg_cur_size > 0) {
-    const size_t size = 1ULL << lg_cur_size;
-    entries_ = allocator_.allocate(size);
-    for (size_t i = 0; i < size; ++i) EK()(entries_[i]) = 0;
+    entries_ = allocate_empty_table(lg_cur_size);
   }
 }
 
@@ -65,12 +63,22 @@ entries_(nullptr)
   if (other.entries_ != nullptr) {
     const size_t size = 1ULL << lg_cur_size_;
     entries_ = allocator_.allocate(size);
-    for (size_t i = 0; i < size; ++i) {
-      if (EK()(other.entries_[i]) != 0) {
-        new (&entries_[i]) EN(other.entries_[i]);
-      } else {
-        EK()(entries_[i]) = 0;
+    size_t i = 0;
+    try {
+      for (; i < size; ++i) {
+        if (EK()(other.entries_[i]) != 0) {
+          new (&entries_[i]) EN(other.entries_[i]);
+        } else {
+          EK()(entries_[i]) = 0;
+        }
       }
+    } catch (...) { // the destructor is not called if the constructor throws
+      while (i > 0) {
+        --i;
+        if (EK()(entries_[i]) != 0) entries_[i].~EN();
+      }
+      allocator_.deallocate(entries_, size);
+      throw;
     }
   }
 }
@@ -170,14 +178,64 @@ auto theta_update_sketch_base<EN, EK, A>::find(EN* entries, uint8_t lg_size, uin
 template<typename EN, typename EK, typename A>
 template<typename Fwd>
 void theta_update_sketch_base<EN, EK, A>::insert(iterator it, Fwd&& entry) {
-  new (it) EN(std::forward<Fwd>(entry));
+  if (num_entries_ < get_capacity(lg_cur_size_, lg_nom_size_)) {
+    construct_entry(it, std::forward<Fwd>(entry));
+    ++num_entries_;
+  } else {
+    insert_and_make_room(it, std::forward<Fwd>(entry));
+  }
+}
+
+// separate from insert() to keep the common case small enough for inlining
+template<typename EN, typename EK, typename A>
+template<typename Fwd>
+void theta_update_sketch_base<EN, EK, A>::insert_and_make_room(iterator it, Fwd&& entry) {
+  const bool must_resize = lg_cur_size_ <= lg_nom_size_;
+  const uint8_t lg_new_size = must_resize
+      ? std::min<uint8_t>(lg_cur_size_ + static_cast<uint8_t>(rf_), lg_nom_size_ + 1) : lg_cur_size_;
+  EN* new_entries = allocate_empty_table(lg_new_size);
+  try {
+    construct_entry(it, std::forward<Fwd>(entry));
+  } catch (...) {
+    allocator_.deallocate(new_entries, 1ULL << lg_new_size);
+    throw;
+  }
   ++num_entries_;
-  if (num_entries_ > get_capacity(lg_cur_size_, lg_nom_size_)) {
-    if (lg_cur_size_ <= lg_nom_size_) {
-      resize();
-    } else {
-      rebuild();
+  if (!must_resize) {
+    rebuild(new_entries);
+    return;
+  }
+  const size_t old_size = 1ULL << lg_cur_size_;
+  for (size_t i = 0; i < old_size; ++i) {
+    const uint64_t key = EK()(entries_[i]);
+    if (key != 0) {
+      // always finds an empty slot in a larger table
+      new (find(new_entries, lg_new_size, key).first) EN(std::move(entries_[i]));
+      entries_[i].~EN();
+      EK()(entries_[i]) = 0;
     }
+  }
+  std::swap(entries_, new_entries);
+  lg_cur_size_ = lg_new_size;
+  allocator_.deallocate(new_entries, old_size);
+}
+
+template<typename EN, typename EK, typename A>
+EN* theta_update_sketch_base<EN, EK, A>::allocate_empty_table(uint8_t lg_size) {
+  const size_t size = 1ULL << lg_size;
+  EN* entries = allocator_.allocate(size);
+  for (size_t i = 0; i < size; ++i) EK()(entries[i]) = 0;
+  return entries;
+}
+
+template<typename EN, typename EK, typename A>
+template<typename Fwd>
+void theta_update_sketch_base<EN, EK, A>::construct_entry(iterator it, Fwd&& entry) {
+  try {
+    new (it) EN(std::forward<Fwd>(entry));
+  } catch (...) {
+    EK()(*it) = 0; // the key can be set already if the rest of the entry throws
+    throw;
   }
 }
 
@@ -203,30 +261,9 @@ uint32_t theta_update_sketch_base<EN, EK, A>::get_stride(uint64_t key, uint8_t l
   return (2 * static_cast<uint32_t>((key >> lg_size) & STRIDE_MASK)) + 1;
 }
 
-template<typename EN, typename EK, typename A>
-void theta_update_sketch_base<EN, EK, A>::resize() {
-  const size_t old_size = 1ULL << lg_cur_size_;
-  const uint8_t lg_new_size = std::min<uint8_t>(lg_cur_size_ + static_cast<uint8_t>(rf_), lg_nom_size_ + 1);
-  const size_t new_size = 1ULL << lg_new_size;
-  EN* new_entries = allocator_.allocate(new_size);
-  for (size_t i = 0; i < new_size; ++i) EK()(new_entries[i]) = 0;
-  for (size_t i = 0; i < old_size; ++i) {
-    const uint64_t key = EK()(entries_[i]);
-    if (key != 0) {
-      // always finds an empty slot in a larger table
-      new (find(new_entries, lg_new_size, key).first) EN(std::move(entries_[i]));
-      entries_[i].~EN();
-      EK()(entries_[i]) = 0;
-    }
-  }
-  std::swap(entries_, new_entries);
-  lg_cur_size_ = lg_new_size;
-  allocator_.deallocate(new_entries, old_size);
-}
-
 // assumes number of entries > nominal size
 template<typename EN, typename EK, typename A>
-void theta_update_sketch_base<EN, EK, A>::rebuild() {
+void theta_update_sketch_base<EN, EK, A>::rebuild(EN* new_entries) {
   const size_t size = 1ULL << lg_cur_size_;
   const uint32_t nominal_size = 1 << lg_nom_size_;
 
@@ -238,8 +275,7 @@ void theta_update_sketch_base<EN, EK, A>::rebuild() {
   this->theta_ = EK()(entries_[nominal_size]);
   EN* old_entries = entries_;
   const size_t num_old_entries = num_entries_;
-  entries_ = allocator_.allocate(size);
-  for (size_t i = 0; i < size; ++i) EK()(entries_[i]) = 0;
+  entries_ = new_entries;
   num_entries_ = nominal_size;
   // relies on consolidating non-empty entries to the front
   for (size_t i = 0; i < nominal_size; ++i) {
@@ -252,7 +288,7 @@ void theta_update_sketch_base<EN, EK, A>::rebuild() {
 
 template<typename EN, typename EK, typename A>
 void theta_update_sketch_base<EN, EK, A>::trim() {
-  if (num_entries_ > static_cast<uint32_t>(1 << lg_nom_size_)) rebuild();
+  if (num_entries_ > static_cast<uint32_t>(1 << lg_nom_size_)) rebuild(allocate_empty_table(lg_cur_size_));
 }
 
 template<typename EN, typename EK, typename A>
@@ -261,12 +297,7 @@ void theta_update_sketch_base<EN, EK, A>::reset() {
   const uint8_t starting_lg_size = theta_build_helper<true>::starting_sub_multiple(
       lg_nom_size_ + 1, theta_constants::MIN_LG_ARR, static_cast<uint8_t>(rf_));
   // allocate the new table before changing anything, so that the sketch is unchanged if this throws
-  EN* new_entries = nullptr;
-  const size_t new_size = 1ULL << starting_lg_size;
-  if (starting_lg_size != lg_cur_size_) {
-    new_entries = allocator_.allocate(new_size);
-    for (size_t i = 0; i < new_size; ++i) EK()(new_entries[i]) = 0;
-  }
+  EN* new_entries = starting_lg_size != lg_cur_size_ ? allocate_empty_table(starting_lg_size) : nullptr;
   for (size_t i = 0; i < cur_size; ++i) {
     if (EK()(entries_[i]) != 0) {
       entries_[i].~EN();

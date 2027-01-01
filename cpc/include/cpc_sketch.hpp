@@ -75,6 +75,32 @@ public:
    */
   explicit cpc_sketch_alloc(uint8_t lg_k = cpc_constants::DEFAULT_LG_K, uint64_t seed = DEFAULT_SEED, const A& allocator = A());
 
+  /**
+   * Copy constructor
+   * @param other sketch to be copied
+   */
+  cpc_sketch_alloc(const cpc_sketch_alloc& other) = default;
+
+  /**
+   * Move constructor
+   * @param other sketch to be moved
+   */
+  cpc_sketch_alloc(cpc_sketch_alloc&& other) = default;
+
+  /**
+   * Copy assignment
+   * @param other sketch to be copied
+   * @return reference to this sketch
+   */
+  cpc_sketch_alloc& operator=(const cpc_sketch_alloc& other);
+
+  /**
+   * Move assignment
+   * @param other sketch to be moved
+   * @return reference to this sketch
+   */
+  cpc_sketch_alloc& operator=(cpc_sketch_alloc&& other) = default;
+
   /// @return allocator
   A get_allocator() const;
 
@@ -291,6 +317,7 @@ private:
   inline void update_sparse(uint32_t row_col);
   inline void update_windowed(uint32_t row_col);
   inline void update_hip(uint32_t row_col);
+  // these two leave the sketch unchanged if an allocation fails
   void promote_sparse_to_windowed();
   void move_window();
   void refresh_kxp(const uint64_t* bit_matrix);

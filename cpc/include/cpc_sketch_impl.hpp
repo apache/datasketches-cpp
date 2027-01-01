@@ -57,6 +57,13 @@ hip_est_accum(0)
 }
 
 template<typename A>
+cpc_sketch_alloc<A>& cpc_sketch_alloc<A>::operator=(const cpc_sketch_alloc& other) {
+  cpc_sketch_alloc copy(other); // this sketch is unchanged if this throws
+  *this = std::move(copy);
+  return *this;
+}
+
+template<typename A>
 A cpc_sketch_alloc<A>::get_allocator() const {
   return sliding_window.get_allocator();
 }
@@ -211,10 +218,22 @@ void cpc_sketch_alloc<A>::update_sparse(uint32_t row_col) {
   if (c32pre >= 3 * k) { throw std::logic_error("c32pre >= 3 * k"); } // C < 3K/32, in other words flavor == SPARSE
   bool is_novel = surprising_value_table.maybe_insert(row_col);
   if (is_novel) {
+    const double old_kxp = kxp;
+    const double old_hip_est_accum = hip_est_accum;
     num_coupons++;
     update_hip(row_col);
     const uint64_t c32post = static_cast<uint64_t>(num_coupons) << 5;
-    if (c32post >= 3 * k) { promote_sparse_to_windowed(); } // C >= 3K/32
+    if (c32post >= 3 * k) { // C >= 3K/32
+      try {
+        promote_sparse_to_windowed();
+      } catch (...) { // undo the update
+        surprising_value_table.maybe_delete(row_col);
+        num_coupons--;
+        kxp = old_kxp;
+        hip_est_accum = old_hip_est_accum;
+        throw;
+      }
+    }
   }
 }
 
@@ -249,11 +268,27 @@ void cpc_sketch_alloc<A>::update_windowed(uint32_t row_col) {
   }
 
   if (is_novel) {
+    const double old_kxp = kxp;
+    const double old_hip_est_accum = hip_est_accum;
     num_coupons++;
     update_hip(row_col);
     const uint64_t c8post = static_cast<uint64_t>(num_coupons) << 3;
     if (c8post >= (27 + w8pre) * k) {
-      move_window();
+      try {
+        move_window();
+      } catch (...) { // undo the update
+        if (col < window_offset) {
+          surprising_value_table.maybe_insert(row_col); // the table has room after the deletion
+        } else if (col < window_offset + 8) {
+          sliding_window[row_col >> 6] &= static_cast<uint8_t>(~(1 << (col - window_offset)));
+        } else {
+          surprising_value_table.maybe_delete(row_col);
+        }
+        num_coupons--;
+        kxp = old_kxp;
+        hip_est_accum = old_hip_est_accum;
+        throw;
+      }
       if (window_offset < 1 || window_offset > 56) { throw std::logic_error("wrong window offset"); }
       const uint64_t w8post = static_cast<uint64_t>(window_offset) << 3;
       if (c8post >= (27 + w8post) * k) { throw std::logic_error("c8pre is wrong"); } // C < (K * 27/8) + (K * window_offset)
@@ -278,7 +313,7 @@ void cpc_sketch_alloc<A>::promote_sparse_to_windowed() {
   const uint64_t c32 = static_cast<uint64_t>(num_coupons) << 5;
   if (!(c32 == 3 * k || (lg_k == 4 && c32 > 3 * k))) { throw std::logic_error("wrong c32"); }
 
-  sliding_window.resize(k, 0); // zero the memory (because we will be OR'ing into it)
+  vector_bytes new_window(k, 0, sliding_window.get_allocator()); // zero the memory (because we will be OR'ing into it)
 
   u32_table<A> new_table(2, 6 + lg_k, sliding_window.get_allocator());
 
@@ -293,7 +328,7 @@ void cpc_sketch_alloc<A>::promote_sparse_to_windowed() {
       const uint8_t col = row_col & 63;
       if (col < 8) {
         const uint32_t row = row_col >> 6;
-        sliding_window[row] |= 1 << col;
+        new_window[row] |= 1 << col;
       } else {
         // cannot use u32_table::must_insert(), because it doesn't provide for growth
         const bool is_novel = new_table.maybe_insert(row_col);
@@ -302,6 +337,7 @@ void cpc_sketch_alloc<A>::promote_sparse_to_windowed() {
     }
   }
 
+  sliding_window = std::move(new_window);
   surprising_value_table = std::move(new_table);
 }
 
@@ -317,10 +353,8 @@ void cpc_sketch_alloc<A>::move_window() {
   // Construct the full-sized bit matrix that corresponds to the sketch
   vector_u64 bit_matrix = build_bit_matrix();
 
-  // refresh the KXP register on every 8th window shift.
-  if ((new_offset & 0x7) == 0) { refresh_kxp(bit_matrix.data()); }
-
-  surprising_value_table.clear(); // the new number of surprises will be about the same
+  // the new number of surprises will be about the same
+  u32_table<A> new_table(surprising_value_table.get_lg_size(), 6 + lg_k, sliding_window.get_allocator());
 
   const uint64_t mask_for_clearing_window = (static_cast<uint64_t>(0xff) << new_offset) ^ UINT64_MAX;
   const uint64_t mask_for_flipping_early_zone = (static_cast<uint64_t>(1) << new_offset) - 1;
@@ -328,7 +362,6 @@ void cpc_sketch_alloc<A>::move_window() {
 
   for (uint32_t i = 0; i < k; i++) {
     uint64_t pattern = bit_matrix[i];
-    sliding_window[i] = (pattern >> new_offset) & 0xff;
     pattern &= mask_for_clearing_window;
     // The following line converts surprising 0's to 1's in the "early zone",
     // (and vice versa, which is essential for this procedure's O(k) time cost).
@@ -338,10 +371,17 @@ void cpc_sketch_alloc<A>::move_window() {
       const uint8_t col = count_trailing_zeros_in_u64(pattern);
       pattern = pattern ^ (static_cast<uint64_t>(1) << col); // erase the 1
       const uint32_t row_col = (i << 6) | col;
-      const bool is_novel = surprising_value_table.maybe_insert(row_col);
+      const bool is_novel = new_table.maybe_insert(row_col);
       if (!is_novel) { throw std::logic_error("is_novel != true"); }
     }
   }
+
+  // nothing below allocates memory
+  surprising_value_table = std::move(new_table);
+  for (uint32_t i = 0; i < k; i++) { sliding_window[i] = (bit_matrix[i] >> new_offset) & 0xff; }
+
+  // refresh the KXP register on every 8th window shift.
+  if ((new_offset & 0x7) == 0) { refresh_kxp(bit_matrix.data()); }
 
   window_offset = new_offset;
 

@@ -28,6 +28,7 @@
 #include "cpc_union.hpp"
 #include "test_allocator.hpp"
 #include "stream_count_check.hpp"
+#include "allocation_failure_check.hpp"
 
 namespace datasketches {
 
@@ -262,6 +263,85 @@ TEST_CASE("cpc sketch: stream reader allocates as the data arrives", "[cpc_sketc
     sketch.serialize(s);
     check_stream_counts(s.str(), [](std::istream& is) { cpc_sketch_test_alloc::deserialize(is, DEFAULT_SEED, alloc(0)); });
   }
+}
+
+TEST_CASE("cpc sketch allocation: update when an allocation fails", "[cpc_sketch]") {
+  // from sparse to sliding with several moves of the window
+  const uint8_t lg_k = GENERATE(4, 6, 8);
+  check_allocation_failures(20 << lg_k, true,
+    [lg_k]() { return cpc_sketch_test_alloc(lg_k, DEFAULT_SEED, 0); },
+    [](cpc_sketch_test_alloc& sketch, int i) { sketch.update(i); },
+    [](const cpc_sketch_test_alloc& sketch) {
+      REQUIRE(sketch.validate());
+      return sketch.serialize();
+    }
+  );
+}
+
+TEST_CASE("cpc union allocation: update when an allocation fails", "[cpc_union]") {
+  using union_type = cpc_union_alloc<test_allocator<uint8_t>>;
+  std::vector<cpc_sketch_test_alloc> sketches;
+  auto add_sketch = [&sketches](uint8_t lg_k, int n) {
+    const uint64_t start = sketches.size() * 100000;
+    sketches.push_back(cpc_sketch_test_alloc(lg_k, DEFAULT_SEED, 0));
+    for (int i = 0; i < n; ++i) sketches.back().update(start + i);
+  };
+  // the union starts with lg_k = 11
+  SECTION("sparse until the union needs a bit matrix") {
+    for (int n: {5, 20, 40, 60, 15}) add_sketch(10, n);
+  }
+  SECTION("smaller k while the union is sparse") {
+    add_sketch(10, 60);
+    add_sketch(9, 20);
+    add_sketch(8, 300);
+  }
+  SECTION("smaller k makes a sparse union too large for sparse mode") {
+    add_sketch(11, 100);
+    add_sketch(8, 5);
+  }
+  SECTION("sliding, then smaller k") {
+    add_sketch(10, 9000);
+    add_sketch(8, 300);
+    add_sketch(7, 5);
+  }
+  check_allocation_failures(static_cast<int>(sketches.size()), false,
+    []() { return union_type(11, DEFAULT_SEED, 0); },
+    [&sketches](union_type& u, int i) { u.update(sketches[i]); },
+    [](const union_type& u) {
+      const auto result = u.get_result();
+      REQUIRE(result.validate());
+      return result.serialize();
+    }
+  );
+}
+
+TEST_CASE("cpc allocation: copies when an allocation fails", "[cpc_sketch]") {
+  test_allocator_total_bytes = 0;
+  test_allocator_net_allocations = 0;
+  {
+    cpc_sketch_test_alloc sketch(8, DEFAULT_SEED, 0);
+    for (int i = 0; i < 1000; ++i) sketch.update(i);
+    cpc_union_alloc<test_allocator<uint8_t>> u(8, DEFAULT_SEED, 0);
+    u.update(sketch);
+    cpc_sketch_test_alloc other(8, DEFAULT_SEED, 0);
+    other.update(1);
+    const auto bytes = other.serialize();
+    for (int i = 1; i <= 2; ++i) {
+      CAPTURE(i);
+      test_allocator_countdown = i;
+      REQUIRE_THROWS_AS(other = sketch, std::bad_alloc);
+      REQUIRE(other.serialize() == bytes);
+      test_allocator_countdown = i;
+      REQUIRE_THROWS_AS(cpc_union_alloc<test_allocator<uint8_t>>(8, DEFAULT_SEED, 0), std::bad_alloc);
+    }
+    test_allocator_countdown = 1;
+    REQUIRE_THROWS_AS(cpc_union_alloc<test_allocator<uint8_t>>(u), std::bad_alloc);
+    test_allocator_countdown = 0;
+    other = sketch;
+    REQUIRE(other.serialize() == sketch.serialize());
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+  REQUIRE(test_allocator_net_allocations == 0);
 }
 
 } /* namespace datasketches */

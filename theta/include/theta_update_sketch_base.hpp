@@ -81,14 +81,22 @@ struct theta_update_sketch_base {
   uint64_t seed_;
   Entry* entries_;
 
-  void resize();
-  void rebuild();
   void trim();
   void reset();
 
   static inline uint32_t get_capacity(uint8_t lg_cur_size, uint8_t lg_nom_size);
   static inline uint32_t get_stride(uint64_t key, uint8_t lg_size);
   static void consolidate_non_empty(Entry* entries, size_t size, size_t num);
+
+private:
+  // The new tables are allocated before the sketch is changed,
+  // so a failed allocation leaves the sketch as it was
+  Entry* allocate_empty_table(uint8_t lg_size);
+  template<typename FwdEntry>
+  static inline void construct_entry(iterator it, FwdEntry&& entry);
+  template<typename FwdEntry>
+  void insert_and_make_room(iterator it, FwdEntry&& entry);
+  void rebuild(Entry* new_entries);
 };
 
 

@@ -211,13 +211,19 @@ void update_tuple_sketch<S, U, P, A>::update(float key, UU&& value) {
 template<typename S, typename U, typename P, typename A>
 template<typename UU>
 void update_tuple_sketch<S, U, P, A>::update(const void* key, size_t length, UU&& value) {
+  const bool was_empty = map_.is_empty_;
   const uint64_t hash = map_.hash_and_screen(key, length);
   if (hash == 0) return;
   auto result = map_.find(hash);
   if (!result.second) {
-    S summary = policy_.create();
-    policy_.update(summary, std::forward<UU>(value));
-    map_.insert(result.first, Entry(hash, std::move(summary)));
+    try {
+      S summary = policy_.create();
+      policy_.update(summary, std::forward<UU>(value));
+      map_.insert(result.first, Entry(hash, std::move(summary)));
+    } catch (...) {
+      map_.is_empty_ = was_empty;
+      throw;
+    }
   } else {
     policy_.update((*result.first).second, std::forward<UU>(value));
   }
