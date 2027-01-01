@@ -79,7 +79,9 @@ template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::merge(const frequent_items_sketch& other) {
   if (other.is_empty()) { return; }
   const W merged_total_weight = total_weight + other.get_total_weight(); // for correction at the end
-  // before the loop, so that the error bound still holds if an update throws
+  // before the loop, so that the error bound still holds if an update throws, and is not above the
+  // total weight; the weight is first, because other can be this sketch
+  total_weight += other.offset;
   offset += other.offset;
   for (auto it: other.map) {
     update(it.first, it.second);
@@ -91,7 +93,9 @@ template<typename T, typename W, typename H, typename E, typename A>
 void frequent_items_sketch<T, W, H, E, A>::merge(frequent_items_sketch&& other) {
   if (other.is_empty()) { return; }
   const W merged_total_weight = total_weight + other.get_total_weight(); // for correction at the end
-  // before the loop, so that the error bound still holds if an update throws
+  // before the loop, so that the error bound still holds if an update throws, and is not above the
+  // total weight; the weight is first, because other can be this sketch
+  total_weight += other.offset;
   offset += other.offset;
   for (auto it: other.map) {
     update(std::move(it.first), it.second);
@@ -116,6 +120,16 @@ bool frequent_items_sketch<T, W, H, E, A>::is_empty() const {
 template<typename T, typename W, typename H, typename E, typename A>
 uint32_t frequent_items_sketch<T, W, H, E, A>::get_num_active_items() const {
   return map.get_num_active();
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
+uint32_t frequent_items_sketch<T, W, H, E, A>::get_current_map_capacity() const {
+  return map.get_capacity();
+}
+
+template<typename T, typename W, typename H, typename E, typename A>
+uint32_t frequent_items_sketch<T, W, H, E, A>::get_maximum_map_capacity() const {
+  return static_cast<uint32_t>((1ULL << map.get_lg_max_size()) * reverse_purge_hash_map<T, W, H, E, A>::LOAD_FACTOR);
 }
 
 template<typename T, typename W, typename H, typename E, typename A>

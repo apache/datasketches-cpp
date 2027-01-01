@@ -148,6 +148,20 @@ TEST_CASE("cpc union: moving update", "[cpc_union]") {
 
 
 
+TEST_CASE("cpc union: get lg k", "[cpc_union]") {
+  cpc_union u(12);
+  REQUIRE(u.get_lg_k() == 12);
+  cpc_sketch larger(13);
+  larger.update(1);
+  u.update(larger);
+  REQUIRE(u.get_lg_k() == 12);
+  cpc_sketch smaller(11);
+  smaller.update(2);
+  u.update(smaller);
+  REQUIRE(u.get_lg_k() == 11);
+  REQUIRE(u.get_result().get_lg_k() == 11);
+}
+
 // A sketch that comes out of a union has no HIP estimate, so its bounds come from the ICON estimate.
 // The expected values were computed with the DataSketches Java CpcUnion on the same input.
 TEST_CASE("cpc union: bounds of the result", "[cpc_union]") {

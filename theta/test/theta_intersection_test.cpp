@@ -230,6 +230,49 @@ TEST_CASE("theta intersection: estimation mode disjoint ordered", "[theta_inters
   REQUIRE(result.get_estimate() == 0.0);
 }
 
+TEST_CASE("theta intersection: reset", "[theta_intersection]") {
+  const uint64_t seed = 123;
+  auto sketch1 = update_theta_sketch::builder().set_seed(seed).build();
+  auto sketch2 = update_theta_sketch::builder().set_seed(seed).build();
+  auto disjoint = update_theta_sketch::builder().set_seed(seed).build();
+  for (int i = 0; i < 10000; ++i) {
+    sketch1.update(i);
+    sketch2.update(i + 5000);
+    disjoint.update(i + 100000);
+  }
+  const auto empty = update_theta_sketch::builder().set_seed(seed).build();
+
+  theta_intersection expected(seed);
+  expected.update(sketch1);
+  expected.update(sketch2);
+
+  theta_intersection intersection(seed);
+  intersection.reset(); // no effect in the initial state
+  REQUIRE_FALSE(intersection.has_result());
+
+  SECTION("after a result with entries") {
+    intersection.update(sketch1);
+  }
+  SECTION("after a result without entries") {
+    intersection.update(sketch1);
+    intersection.update(disjoint);
+    REQUIRE(intersection.get_result().get_num_retained() == 0);
+  }
+  SECTION("after an empty result") {
+    intersection.update(empty);
+    REQUIRE(intersection.get_result().is_empty());
+  }
+
+  REQUIRE(intersection.has_result());
+  intersection.reset();
+  REQUIRE_FALSE(intersection.has_result());
+  REQUIRE_THROWS_AS(intersection.get_result(), std::invalid_argument);
+  intersection.update(sketch1);
+  intersection.update(sketch2);
+  REQUIRE(intersection.get_result().get_num_retained() > 0);
+  REQUIRE(intersection.get_result().serialize() == expected.get_result().serialize());
+}
+
 TEST_CASE("theta intersection: seed mismatch", "[theta_intersection]") {
   update_theta_sketch sketch = update_theta_sketch::builder().build();
   sketch.update(1); // non-empty should not be ignored

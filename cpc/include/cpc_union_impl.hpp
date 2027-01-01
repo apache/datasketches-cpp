@@ -181,6 +181,11 @@ cpc_sketch_alloc<A> cpc_union_alloc<A>::get_result() const {
 }
 
 template<typename A>
+uint8_t cpc_union_alloc<A>::get_lg_k() const {
+  return lg_k;
+}
+
+template<typename A>
 cpc_sketch_alloc<A> cpc_union_alloc<A>::get_result_from_accumulator() const {
   if (lg_k != accumulator->get_lg_k()) { throw std::logic_error("lg_k != accumulator->lg_k"); }
   if (accumulator->get_num_coupons() == 0) {

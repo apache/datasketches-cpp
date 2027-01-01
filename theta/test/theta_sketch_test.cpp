@@ -26,7 +26,9 @@
 #include <limits>
 
 #include <catch2/catch.hpp>
+#include <bounds_on_ratios_in_sampled_sets.hpp>
 #include <theta_sketch.hpp>
+#include <theta_union.hpp>
 #include "stream_count_check.hpp"
 #include "test_data_io.hpp"
 
@@ -1229,6 +1231,27 @@ TEST_CASE("theta sketch: tiny sampling probability gives a valid theta", "[theta
       update_sketch.reset();
     }
   }
+}
+
+TEST_CASE("theta builder: sampling probability outside (0, 1]", "[theta_sketch]") {
+  for (const float p: {0.0f, -0.5f, 1.5f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
+    CAPTURE(p);
+    REQUIRE_THROWS_AS(update_theta_sketch::builder().set_p(p), std::invalid_argument);
+    REQUIRE_THROWS_AS(theta_union::builder().set_p(p), std::invalid_argument);
+  }
+  REQUIRE_NOTHROW(update_theta_sketch::builder().set_p(1.0f).build());
+}
+
+TEST_CASE("bounds on ratios in sampled sets: inclusion probability outside (0, 1]", "[theta_sketch]") {
+  using bounds = bounds_on_ratios_in_sampled_sets;
+  for (const double f: {0.0, -0.5, 1.5, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    CAPTURE(f);
+    REQUIRE_THROWS_AS(bounds::lower_bound_for_b_over_a(100, 50, f), std::invalid_argument);
+    REQUIRE_THROWS_AS(bounds::upper_bound_for_b_over_a(100, 50, f), std::invalid_argument);
+    REQUIRE_THROWS_AS(bounds::estimate_of_a(100, f), std::invalid_argument);
+    REQUIRE_THROWS_AS(bounds::estimate_of_b(50, f), std::invalid_argument);
+  }
+  REQUIRE(bounds::lower_bound_for_b_over_a(100, 50, 1.0) == 0.5);
 }
 
 } /* namespace datasketches */

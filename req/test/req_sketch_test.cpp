@@ -1065,6 +1065,64 @@ TEST_CASE("req sketch: compaction and merge use the sketch's comparator", "[req_
   REQUIRE_THROWS_AS(sketch.get_CDF(ascending, 2), std::invalid_argument);
 }
 
+TEST_CASE("req sketch: reset", "[req_sketch]") {
+  for (const bool hra: {false, true}) {
+    req_sketch<std::string> strings(12, hra);
+    for (int i = 0; i < 1000; ++i) strings.update("a string that needs its own storage " + std::to_string(i));
+    strings.reset();
+    REQUIRE(strings.is_empty());
+
+    req_sketch<float> expected(20, hra);
+    req_sketch<float> sketch(20, hra);
+    sketch.reset(); // no effect on an empty sketch
+    REQUIRE(sketch.is_empty());
+    for (int i = 0; i < 10000; ++i) sketch.update(static_cast<float>(i));
+    REQUIRE(sketch.is_estimation_mode());
+    REQUIRE(sketch.get_quantile(1) == 9999); // this caches the sorted view
+    sketch.reset();
+    REQUIRE(sketch.is_empty());
+    REQUIRE(sketch.is_HRA() == hra);
+    REQUIRE(sketch.get_k() == 20);
+    REQUIRE(sketch.get_n() == 0);
+    REQUIRE(sketch.get_num_retained() == 0);
+    REQUIRE_FALSE(sketch.is_estimation_mode());
+    REQUIRE_THROWS_AS(sketch.get_min_item(), std::runtime_error);
+    REQUIRE_THROWS_AS(sketch.get_quantile(0.5), std::runtime_error);
+    for (int i = 0; i < 50; ++i) {
+      sketch.update(static_cast<float>(i));
+      expected.update(static_cast<float>(i));
+    }
+    REQUIRE(sketch.serialize() == expected.serialize());
+    REQUIRE(sketch.get_quantile(1) == 49); // this sorts the items
+  }
+}
+
+TEST_CASE("req sketch: quantile bounds", "[req_sketch]") {
+  const int n = 100000;
+  for (const bool hra: {false, true}) {
+    req_sketch<float> sketch(12, hra);
+    REQUIRE_THROWS_AS(sketch.get_quantile_lower_bound(0.5, 2), std::runtime_error); // empty
+    REQUIRE_THROWS_AS(sketch.get_quantile_upper_bound(0.5, 2), std::runtime_error);
+    for (int i = 1; i <= n; ++i) sketch.update(static_cast<float>(i));
+    for (uint8_t num_std_dev = 1; num_std_dev <= 3; ++num_std_dev) {
+      for (int i = 0; i <= 100; ++i) {
+        const double rank = i / 100.0;
+        const double lb = std::max(0.0, sketch.get_rank_lower_bound(rank, num_std_dev));
+        const double ub = std::min(1.0, sketch.get_rank_upper_bound(rank, num_std_dev));
+        REQUIRE(sketch.get_quantile_lower_bound(rank, num_std_dev) == sketch.get_quantile(lb));
+        REQUIRE(sketch.get_quantile_upper_bound(rank, num_std_dev) == sketch.get_quantile(ub));
+        REQUIRE(sketch.get_quantile_lower_bound(rank, num_std_dev) <= sketch.get_quantile(rank));
+        REQUIRE(sketch.get_quantile(rank) <= sketch.get_quantile_upper_bound(rank, num_std_dev));
+      }
+      REQUIRE(sketch.get_quantile_lower_bound(0.5, num_std_dev) < sketch.get_quantile_upper_bound(0.5, num_std_dev));
+    }
+    for (const double rank: {-0.001, 1.001, std::numeric_limits<double>::quiet_NaN()}) {
+      REQUIRE_THROWS_AS(sketch.get_quantile_lower_bound(rank, 2), std::invalid_argument);
+      REQUIRE_THROWS_AS(sketch.get_quantile_upper_bound(rank, 2), std::invalid_argument);
+    }
+  }
+}
+
 TEST_CASE("req sketch: get_quantile rejects a rank outside [0, 1]", "[req_sketch]") {
   req_sketch<float> sketch(12);
   sketch.update(1.0f); // has to be non-empty to reach the check

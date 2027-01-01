@@ -169,6 +169,12 @@ public:
   uint64_t get_bits_used();
 
   /**
+   * Returns the fraction of the bits in the Bloom Filter that are set to 1, from 0 to 1.
+   * @return get_bits_used() divided by get_capacity()
+   */
+  double get_fill_percentage();
+
+  /**
    * Returns the total number of bits in the Bloom Filter.
    * @return The total size of the Bloom Filter
    */
@@ -512,12 +518,30 @@ public:
   void intersect(const bloom_filter_alloc& other);
 
   /**
+   * Computes the approximate set difference with another Bloom Filter by applying a logical AND NOT.
+   * After this operation, this filter approximates the set of items seen by this filter
+   * but not by the other one:
+   * <ul>
+   * <li>Items seen by the other filter are never recognized.</li>
+   * <li>Items seen only by this filter are recognized as long as none of their bits is set in the
+   * other filter. Unlike union_with() and intersect(), this operation can lose items,
+   * with a probability that grows with the number of bits used in the other filter.</li>
+   * <li>Items never seen by this filter can still be recognized (false positives), at a rate
+   * that is no higher than before the operation.</li>
+   * </ul>
+   * @param other A Bloom Filter to subtract from this one
+   */
+  void difference(const bloom_filter_alloc& other);
+
+  /**
    * Inverts all the bits of the BloomFilter. Approximately inverts the notion of set-membership.
+   * This is not recommended: an inverted filter has no well-defined set of items, and neither do
+   * updates after the inversion. Use difference() to remove the items of another filter.
    */
   void invert();
 
   /**
-   * Helps identify if two Bloom Filters may be unioned or intersected.
+   * Helps identify if two Bloom Filters may be unioned, intersected or subtracted.
    * @param other A Bloom Filter to check for compatibility with this one
    * @return True if the filters are compatible, otherwise false
    */

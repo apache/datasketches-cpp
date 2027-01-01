@@ -1668,6 +1668,102 @@ TEST_CASE("kll sketch: compaction and merge use the sketch's comparator", "[kll_
   REQUIRE(sketch.get_rank(1000) == Approx(0.5).margin(RANK_EPS_FOR_K_200 * 10));
 }
 
+TEST_CASE("kll sketch: reset", "[kll_sketch]") {
+  test_allocator_total_bytes = 0;
+  {
+    kll_float_sketch expected(64, std::less<float>(), 0);
+    kll_float_sketch sketch(64, std::less<float>(), 0);
+    sketch.reset(); // no effect on an empty sketch
+    REQUIRE(sketch.is_empty());
+    // merging with a sketch of a smaller k affects the rank error
+    kll_float_sketch smaller(32, std::less<float>(), 0);
+    for (int i = 0; i < 10000; ++i) smaller.update(static_cast<float>(i));
+    sketch.merge(smaller);
+    REQUIRE(sketch.get_normalized_rank_error(false) > expected.get_normalized_rank_error(false));
+    for (int i = 0; i < 10000; ++i) sketch.update(static_cast<float>(i));
+    REQUIRE(sketch.is_estimation_mode());
+    REQUIRE(sketch.get_quantile(1) == 9999); // this caches the sorted view
+    sketch.reset();
+    REQUIRE(sketch.is_empty());
+    REQUIRE(sketch.get_n() == 0);
+    REQUIRE(sketch.get_num_retained() == 0);
+    REQUIRE_FALSE(sketch.is_estimation_mode());
+    REQUIRE(sketch.get_k() == 64);
+    REQUIRE(sketch.get_normalized_rank_error(false) == expected.get_normalized_rank_error(false));
+    REQUIRE_THROWS_AS(sketch.get_min_item(), std::runtime_error);
+    REQUIRE_THROWS_AS(sketch.get_quantile(0.5), std::runtime_error);
+    for (int i = 0; i < 50; ++i) {
+      sketch.update(static_cast<float>(i));
+      expected.update(static_cast<float>(i));
+    }
+    REQUIRE(sketch.get_max_item() == 49);
+    REQUIRE(sketch.serialize() == expected.serialize());
+    REQUIRE(sketch.get_quantile(1) == 49); // this sorts the items
+
+    kll_string_sketch strings(64, std::less<std::string>(), 0);
+    for (int i = 0; i < 1000; ++i) strings.update("a string that needs its own storage " + std::to_string(i));
+    strings.reset();
+    REQUIRE(strings.is_empty());
+    strings.update("a");
+    REQUIRE(strings.get_quantile(0.5) == "a");
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+}
+
+TEST_CASE("kll sketch: rank and quantile bounds", "[kll_sketch]") {
+  kll_float_sketch sketch(64, std::less<float>(), 0);
+  const double eps = sketch.get_normalized_rank_error(false);
+  REQUIRE(sketch.get_rank_lower_bound(0.5) == 0.5 - eps);
+  REQUIRE(sketch.get_rank_upper_bound(0.5) == 0.5 + eps);
+  REQUIRE(sketch.get_rank_lower_bound(eps / 2) == 0);
+  REQUIRE(sketch.get_rank_upper_bound(eps / 2) == eps / 2 + eps);
+  REQUIRE(sketch.get_rank_lower_bound(1) == 1 - eps);
+  REQUIRE(sketch.get_rank_upper_bound(1) == 1);
+  REQUIRE_THROWS_AS(sketch.get_quantile_lower_bound(0.5), std::runtime_error); // empty
+  REQUIRE_THROWS_AS(sketch.get_quantile_upper_bound(0.5), std::runtime_error);
+
+  const int n = 10000;
+  for (int i = 1; i <= n; ++i) sketch.update(static_cast<float>(i));
+  for (int i = 0; i <= 100; ++i) {
+    const double rank = i / 100.0;
+    REQUIRE(sketch.get_quantile_lower_bound(rank) == sketch.get_quantile(sketch.get_rank_lower_bound(rank)));
+    REQUIRE(sketch.get_quantile_upper_bound(rank) == sketch.get_quantile(sketch.get_rank_upper_bound(rank)));
+    REQUIRE(sketch.get_quantile_lower_bound(rank) <= sketch.get_quantile(rank));
+    REQUIRE(sketch.get_quantile(rank) <= sketch.get_quantile_upper_bound(rank));
+  }
+  REQUIRE(sketch.get_quantile_lower_bound(0.5) < sketch.get_quantile_upper_bound(0.5));
+
+  for (const double rank: {-0.001, 1.001, std::numeric_limits<double>::quiet_NaN()}) {
+    REQUIRE_THROWS_AS(sketch.get_rank_lower_bound(rank), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_rank_upper_bound(rank), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_quantile_lower_bound(rank), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_quantile_upper_bound(rank), std::invalid_argument);
+  }
+}
+
+TEST_CASE("kll sketch: k from normalized rank error", "[kll_sketch]") {
+  using sketch_type = kll_sketch<float>;
+  for (const bool pmf: {false, true}) {
+    uint32_t num_failures = 0;
+    for (uint32_t k = kll_constants::MIN_K; k <= kll_constants::MAX_K; ++k) {
+      const double epsilon = sketch_type::get_normalized_rank_error(static_cast<uint16_t>(k), pmf);
+      if (sketch_type::get_k_from_epsilon(epsilon, pmf) != k) ++num_failures;
+      // a little smaller error needs a larger k
+      const uint32_t next_k = std::min<uint32_t>(k + 1, kll_constants::MAX_K);
+      if (sketch_type::get_k_from_epsilon(epsilon * 0.999999, pmf) != next_k) ++num_failures;
+    }
+    REQUIRE(num_failures == 0);
+    // smaller than the error of the largest k
+    REQUIRE(sketch_type::get_k_from_epsilon(1e-9, pmf) == kll_constants::MAX_K);
+    REQUIRE(sketch_type::get_k_from_epsilon(std::numeric_limits<double>::denorm_min(), pmf) == kll_constants::MAX_K);
+    REQUIRE(sketch_type::get_k_from_epsilon(1, pmf) == kll_constants::MIN_K);
+    for (const double epsilon: {0.0, -0.01, 1.001, std::numeric_limits<double>::infinity(),
+        std::numeric_limits<double>::quiet_NaN()}) {
+      REQUIRE_THROWS_AS(sketch_type::get_k_from_epsilon(epsilon, pmf), std::invalid_argument);
+    }
+  }
+}
+
 TEST_CASE("kll sketch: serialize with a header", "[kll_sketch]") {
   // with a header, the bytes after it round-trip, and the serde is given the true end of the buffer:
   // one that writes more than it reported must be stopped by its capacity check

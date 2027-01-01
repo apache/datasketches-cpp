@@ -26,6 +26,7 @@
 #include <catch2/catch.hpp>
 
 #include "cpc_sketch.hpp"
+#include "cpc_union.hpp"
 
 namespace datasketches {
 
@@ -419,6 +420,41 @@ TEST_CASE("cpc sketch: deserialize corrupt num_coupons", "[cpc_sketch]") {
   const uint32_t too_many_coupons = 64 * 2048 + 1;
   std::memcpy(corrupt.data() + 8, &too_many_coupons, sizeof(too_many_coupons));
   REQUIRE_THROWS_AS(cpc_sketch::deserialize(corrupt.data(), corrupt.size()), std::invalid_argument);
+}
+
+TEST_CASE("cpc sketch: reset", "[cpc_sketch]") {
+  const uint64_t seed = 123;
+  // every flavor from empty to sliding
+  for (const int n: {0, 1, 100, 300, 2000, 100000}) {
+    cpc_sketch expected(10, seed);
+    cpc_sketch sketch(10, seed);
+    for (int i = 0; i < n; ++i) sketch.update(i);
+    sketch.reset();
+    REQUIRE(sketch.is_empty());
+    REQUIRE(sketch.get_estimate() == 0);
+    REQUIRE(sketch.get_lg_k() == 10);
+    REQUIRE(sketch.validate());
+    REQUIRE(sketch.serialize() == expected.serialize());
+    for (int i = 0; i < 5000; ++i) {
+      sketch.update(i);
+      expected.update(i);
+    }
+    REQUIRE(sketch.get_estimate() == expected.get_estimate());
+    REQUIRE(sketch.serialize() == expected.serialize());
+  }
+}
+
+TEST_CASE("cpc sketch: reset the result of a union", "[cpc_sketch]") {
+  cpc_sketch input(10);
+  for (int i = 0; i < 1000; ++i) input.update(i);
+  cpc_union u(10);
+  u.update(input);
+  cpc_sketch sketch = u.get_result();
+  sketch.reset();
+  sketch.update(1);
+  cpc_sketch expected(10);
+  expected.update(1);
+  REQUIRE(sketch.serialize() == expected.serialize());
 }
 
 TEST_CASE("cpc sketch: deserialize corrupt lg_k", "[cpc_sketch]") {

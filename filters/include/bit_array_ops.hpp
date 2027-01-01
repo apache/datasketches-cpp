@@ -157,6 +157,26 @@ namespace bit_array_ops {
   }
 
   /**
+   * Performs a difference operation on one bit array with another bit array.
+   * This operation modifies the tgt bit array to contain only the bits that are set in that array and not in the src array.
+   * The difference operation is equivalent to a bitwise AND NOT operation between the two arrays.
+   *
+   * @param tgt the array of bits into which the results are written
+   * @param src the array of bits to remove from tgt
+   * @param length_bytes the length of the two arrays, in bytes
+   * @return the number of bits set in the resulting array
+   */
+  static inline uint64_t difference(uint8_t* tgt, const uint8_t* src, uint64_t length_bytes) {
+    uint64_t num_bits_set = 0;
+    for (uint64_t i = 0; i < length_bytes; ++i) {
+      tgt[i] &= ~src[i];
+      std::bitset<8> bits(tgt[i]);
+      num_bits_set += bits.count();
+    }
+    return num_bits_set;
+  }
+
+  /**
    * Inverts the bits of this bit array.
    * This operation modifies the bit array by flipping all its bits; 0s become 1s and 1s become 0s.
    * @param array the array of bits

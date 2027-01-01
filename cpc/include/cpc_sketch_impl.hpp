@@ -62,6 +62,11 @@ A cpc_sketch_alloc<A>::get_allocator() const {
 }
 
 template<typename A>
+void cpc_sketch_alloc<A>::reset() {
+  *this = cpc_sketch_alloc(lg_k, seed, get_allocator());
+}
+
+template<typename A>
 uint8_t cpc_sketch_alloc<A>::get_lg_k() const {
   return lg_k;
 }

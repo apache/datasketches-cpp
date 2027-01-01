@@ -1040,6 +1040,96 @@ static std::vector<uint8_t> quantiles_image_with_n(uint16_t k, uint64_t n) {
   return bytes;
 }
 
+TEST_CASE("quantiles sketch: reset", "[quantiles_sketch]") {
+  test_allocator_total_bytes = 0;
+  {
+    quantiles_float_sketch expected(64, std::less<float>(), 0);
+    quantiles_float_sketch sketch(64, std::less<float>(), 0);
+    sketch.reset(); // no effect on an empty sketch
+    REQUIRE(sketch.is_empty());
+    for (int i = 0; i < 10000; ++i) sketch.update(static_cast<float>(i));
+    REQUIRE(sketch.is_estimation_mode());
+    REQUIRE(sketch.get_quantile(1) == 9999); // this caches the sorted view
+    sketch.reset();
+    REQUIRE(sketch.is_empty());
+    REQUIRE(sketch.get_n() == 0);
+    REQUIRE(sketch.get_num_retained() == 0);
+    REQUIRE_FALSE(sketch.is_estimation_mode());
+    REQUIRE(sketch.get_k() == 64);
+    REQUIRE(sketch.get_normalized_rank_error(false) == expected.get_normalized_rank_error(false));
+    REQUIRE_THROWS_AS(sketch.get_min_item(), std::runtime_error);
+    REQUIRE_THROWS_AS(sketch.get_quantile(0.5), std::runtime_error);
+    for (int i = 0; i < 50; ++i) {
+      sketch.update(static_cast<float>(i));
+      expected.update(static_cast<float>(i));
+    }
+    REQUIRE(sketch.get_max_item() == 49);
+    REQUIRE(sketch.serialize() == expected.serialize());
+    REQUIRE(sketch.get_quantile(1) == 49); // this sorts the items
+
+    quantiles_string_sketch strings(64, std::less<std::string>(), 0);
+    for (int i = 0; i < 1000; ++i) strings.update("a string that needs its own storage " + std::to_string(i));
+    strings.reset();
+    REQUIRE(strings.is_empty());
+    strings.update("a");
+    REQUIRE(strings.get_quantile(0.5) == "a");
+  }
+  REQUIRE(test_allocator_total_bytes == 0);
+}
+
+TEST_CASE("quantiles sketch: rank and quantile bounds", "[quantiles_sketch]") {
+  quantiles_float_sketch sketch(64, std::less<float>(), 0);
+  const double eps = sketch.get_normalized_rank_error(false);
+  REQUIRE(sketch.get_rank_lower_bound(0.5) == 0.5 - eps);
+  REQUIRE(sketch.get_rank_upper_bound(0.5) == 0.5 + eps);
+  REQUIRE(sketch.get_rank_lower_bound(eps / 2) == 0);
+  REQUIRE(sketch.get_rank_upper_bound(eps / 2) == eps / 2 + eps);
+  REQUIRE(sketch.get_rank_lower_bound(1) == 1 - eps);
+  REQUIRE(sketch.get_rank_upper_bound(1) == 1);
+  REQUIRE_THROWS_AS(sketch.get_quantile_lower_bound(0.5), std::runtime_error); // empty
+  REQUIRE_THROWS_AS(sketch.get_quantile_upper_bound(0.5), std::runtime_error);
+
+  const int n = 10000;
+  for (int i = 1; i <= n; ++i) sketch.update(static_cast<float>(i));
+  for (int i = 0; i <= 100; ++i) {
+    const double rank = i / 100.0;
+    REQUIRE(sketch.get_quantile_lower_bound(rank) == sketch.get_quantile(sketch.get_rank_lower_bound(rank)));
+    REQUIRE(sketch.get_quantile_upper_bound(rank) == sketch.get_quantile(sketch.get_rank_upper_bound(rank)));
+    REQUIRE(sketch.get_quantile_lower_bound(rank) <= sketch.get_quantile(rank));
+    REQUIRE(sketch.get_quantile(rank) <= sketch.get_quantile_upper_bound(rank));
+  }
+  REQUIRE(sketch.get_quantile_lower_bound(0.5) < sketch.get_quantile_upper_bound(0.5));
+
+  for (const double rank: {-0.001, 1.001, std::numeric_limits<double>::quiet_NaN()}) {
+    REQUIRE_THROWS_AS(sketch.get_rank_lower_bound(rank), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_rank_upper_bound(rank), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_quantile_lower_bound(rank), std::invalid_argument);
+    REQUIRE_THROWS_AS(sketch.get_quantile_upper_bound(rank), std::invalid_argument);
+  }
+}
+
+TEST_CASE("quantiles sketch: k from normalized rank error", "[quantiles_sketch]") {
+  using sketch_type = quantiles_sketch<float>;
+  for (const bool pmf: {false, true}) {
+    for (uint32_t k = quantiles_constants::MIN_K; k <= quantiles_constants::MAX_K; k *= 2) {
+      const double epsilon = sketch_type::get_normalized_rank_error(static_cast<uint16_t>(k), pmf);
+      REQUIRE(sketch_type::get_k_from_epsilon(epsilon, pmf) == k);
+      // a little smaller error needs a larger k, which must be a power of 2
+      const uint32_t next_k = std::min<uint32_t>(k * 2, quantiles_constants::MAX_K);
+      REQUIRE(sketch_type::get_k_from_epsilon(epsilon * 0.99999, pmf) == next_k);
+      REQUIRE_NOTHROW(sketch_type(sketch_type::get_k_from_epsilon(epsilon * 0.9, pmf)));
+    }
+    // smaller than the error of the largest k
+    REQUIRE(sketch_type::get_k_from_epsilon(1e-9, pmf) == quantiles_constants::MAX_K);
+    REQUIRE(sketch_type::get_k_from_epsilon(std::numeric_limits<double>::denorm_min(), pmf) == quantiles_constants::MAX_K);
+    REQUIRE(sketch_type::get_k_from_epsilon(1, pmf) == quantiles_constants::MIN_K);
+    for (const double epsilon: {0.0, -0.01, 1.001, std::numeric_limits<double>::infinity(),
+        std::numeric_limits<double>::quiet_NaN()}) {
+      REQUIRE_THROWS_AS(sketch_type::get_k_from_epsilon(epsilon, pmf), std::invalid_argument);
+    }
+  }
+}
+
 TEST_CASE("quantiles sketch: n is capped at 2^63 - 1", "[quantiles_sketch]") {
   auto deserialize_both = [](const std::vector<uint8_t>& bytes) {
     auto from_bytes = quantiles_sketch<double>::deserialize(bytes.data(), bytes.size());

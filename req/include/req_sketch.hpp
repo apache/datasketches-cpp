@@ -169,6 +169,12 @@ public:
   bool is_HRA() const;
 
   /**
+   * Resets this sketch to its initial empty state.
+   * The parameters, including the rank accuracy mode, are kept, and the storage is released.
+   */
+  void reset();
+
+  /**
    * Returns true if this sketch is empty.
    * @return empty flag
    */
@@ -352,6 +358,26 @@ public:
    * @return an approximate upper bound rank.
    */
   double get_rank_upper_bound(double rank, uint8_t num_std_dev) const;
+
+  /**
+   * Returns an approximate lower bound of the quantile of the given normalized rank.
+   * This is the approximate quantile of get_rank_lower_bound(rank, num_std_dev).
+   * The same conditions apply as for get_quantile().
+   * @param rank the given normalized rank, a value between 0 and 1.0.
+   * @param num_std_dev the number of standard deviations. Must be 1, 2, or 3.
+   * @return an approximate lower bound of the quantile
+   */
+  quantile_return_type get_quantile_lower_bound(double rank, uint8_t num_std_dev) const;
+
+  /**
+   * Returns an approximate upper bound of the quantile of the given normalized rank.
+   * This is the approximate quantile of get_rank_upper_bound(rank, num_std_dev).
+   * The same conditions apply as for get_quantile().
+   * @param rank the given normalized rank, a value between 0 and 1.0.
+   * @param num_std_dev the number of standard deviations. Must be 1, 2, or 3.
+   * @return an approximate upper bound of the quantile
+   */
+  quantile_return_type get_quantile_upper_bound(double rank, uint8_t num_std_dev) const;
 
   /**
    * Returns an a priori estimate of relative standard error (RSE, expressed as a number in [0,1]).

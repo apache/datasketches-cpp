@@ -722,6 +722,27 @@ TEST_CASE("density sketch: dimension must be at least 1", "[density_sketch]") {
 }
 
 
+TEST_CASE("density sketch: reset", "[density_sketch]") {
+  density_sketch<float> sketch(10, 3);
+  for (int i = 0; i < 1000; ++i) sketch.update(std::vector<float>(3, static_cast<float>(i)));
+  REQUIRE(sketch.is_estimation_mode());
+  sketch.reset();
+  REQUIRE(sketch.is_empty());
+  REQUIRE_FALSE(sketch.is_estimation_mode());
+  REQUIRE(sketch.get_k() == 10);
+  REQUIRE(sketch.get_dim() == 3);
+  REQUIRE(sketch.get_n() == 0);
+  REQUIRE(sketch.get_num_retained() == 0);
+  REQUIRE(sketch.begin() == sketch.end());
+  REQUIRE_THROWS_AS(sketch.get_estimate(std::vector<float>(3, 0.0f)), std::runtime_error);
+  density_sketch<float> expected(10, 3);
+  REQUIRE(sketch.serialize() == expected.serialize());
+  sketch.update(std::vector<float>(3, 1.0f));
+  expected.update(std::vector<float>(3, 1.0f));
+  REQUIRE(sketch.get_estimate(std::vector<float>(3, 1.0f)) == 1.0f);
+  REQUIRE(sketch.serialize() == expected.serialize());
+}
+
 TEST_CASE("density sketch: stream reader allocates as the data arrives", "[density_sketch]") {
   using density_test_sketch = density_sketch<float, gaussian_kernel<float>, test_allocator<float>>;
   density_test_sketch sketch(10, 3, gaussian_kernel<float>(), test_allocator<float>(0));

@@ -20,6 +20,7 @@
 #include <iostream>
 #include <sstream>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <tuple>
 #include <stdexcept>
@@ -53,6 +54,13 @@ TEST_CASE("tuple sketch float: builder", "[tuple_sketch]") {
   REQUIRE(sketch.get_seed_hash() == compute_seed_hash(123));
   sketch.update(1, 0);
   REQUIRE(sketch.get_theta() == 0.5); // theta = p
+}
+
+TEST_CASE("tuple builder: sampling probability outside (0, 1]", "[tuple_sketch]") {
+  for (const float p: {0.0f, 1.5f, std::numeric_limits<float>::quiet_NaN()}) {
+    CAPTURE(p);
+    REQUIRE_THROWS_AS(update_tuple_sketch<float>::builder().set_p(p), std::invalid_argument);
+  }
 }
 
 TEST_CASE("tuple sketch float: update with other arithmetic types", "[tuple_sketch]") {

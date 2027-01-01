@@ -43,6 +43,11 @@ bool theta_intersection_alloc<A>::has_result() const {
   return state_.has_result();
 }
 
+template<typename A>
+void theta_intersection_alloc<A>::reset() {
+  state_.reset();
+}
+
 } /* namespace datasketches */
 
 # endif

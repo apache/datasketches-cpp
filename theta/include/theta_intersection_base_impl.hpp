@@ -115,6 +115,12 @@ bool theta_intersection_base<EN, EK, P, S, CS, A>::has_result() const {
 }
 
 template<typename EN, typename EK, typename P, typename S, typename CS, typename A>
+void theta_intersection_base<EN, EK, P, S, CS, A>::reset() {
+  table_ = hash_table(0, 0, resize_factor::X1, 1, theta_constants::MAX_THETA, table_.seed_, table_.allocator_, false);
+  is_valid_ = false;
+}
+
+template<typename EN, typename EK, typename P, typename S, typename CS, typename A>
 const P& theta_intersection_base<EN, EK, P, S, CS, A>::get_policy() const {
   return policy_;
 }

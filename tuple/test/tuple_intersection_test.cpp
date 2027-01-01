@@ -227,6 +227,49 @@ TEST_CASE("tuple intersection: estimation mode disjoint", "[tuple_intersection]"
   }
 }
 
+TEST_CASE("tuple intersection float: reset", "[tuple_intersection]") {
+  const uint64_t seed = 123;
+  auto sketch1 = update_tuple_sketch<float>::builder().set_seed(seed).build();
+  auto sketch2 = update_tuple_sketch<float>::builder().set_seed(seed).build();
+  auto disjoint = update_tuple_sketch<float>::builder().set_seed(seed).build();
+  for (int i = 0; i < 10000; ++i) {
+    sketch1.update(i, 1.0f);
+    sketch2.update(i + 5000, 1.0f);
+    disjoint.update(i + 100000, 1.0f);
+  }
+  const auto empty = update_tuple_sketch<float>::builder().set_seed(seed).build();
+
+  tuple_intersection_float expected(seed);
+  expected.update(sketch1);
+  expected.update(sketch2);
+
+  tuple_intersection_float intersection(seed);
+  intersection.reset(); // no effect in the initial state
+  REQUIRE_FALSE(intersection.has_result());
+
+  SECTION("after a result with entries") {
+    intersection.update(sketch1);
+  }
+  SECTION("after a result without entries") {
+    intersection.update(sketch1);
+    intersection.update(disjoint);
+    REQUIRE(intersection.get_result().get_num_retained() == 0);
+  }
+  SECTION("after an empty result") {
+    intersection.update(empty);
+    REQUIRE(intersection.get_result().is_empty());
+  }
+
+  REQUIRE(intersection.has_result());
+  intersection.reset();
+  REQUIRE_FALSE(intersection.has_result());
+  REQUIRE_THROWS_AS(intersection.get_result(), std::invalid_argument);
+  intersection.update(sketch1);
+  intersection.update(sketch2);
+  REQUIRE(intersection.get_result().get_num_retained() > 0);
+  REQUIRE(intersection.get_result().serialize() == expected.get_result().serialize());
+}
+
 TEST_CASE("tuple intersection: seed mismatch", "[tuple_intersection]") {
   auto sketch = update_tuple_sketch<float>::builder().build();
   sketch.update(1, 1.0f); // non-empty should not be ignored

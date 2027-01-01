@@ -81,6 +81,12 @@ public:
   /// @return configured lg_k of this sketch
   uint8_t get_lg_k() const;
 
+  /**
+   * Resets this sketch to its initial empty state.
+   * The parameters lg_k and seed are kept, and the storage is released.
+   */
+  void reset();
+
   /// @return true if this sketch represents an empty set
   bool is_empty() const;
 

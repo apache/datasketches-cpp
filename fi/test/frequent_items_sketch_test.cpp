@@ -730,6 +730,24 @@ TEST_CASE("frequent items: deserialize validates map sizes and weights", "[frequ
   }
 }
 
+TEST_CASE("frequent items: map capacity", "[frequent_items_sketch]") {
+  frequent_items_sketch<int> sketch(6);
+  REQUIRE(sketch.get_current_map_capacity() == 6); // 8 * 0.75
+  REQUIRE(sketch.get_maximum_map_capacity() == 48); // 64 * 0.75
+  for (int i = 0; i < 6; ++i) sketch.update(i);
+  REQUIRE(sketch.get_current_map_capacity() == 6);
+  sketch.update(6);
+  REQUIRE(sketch.get_current_map_capacity() == 12);
+  for (int i = 7; i < 48; ++i) sketch.update(i);
+  REQUIRE(sketch.get_num_active_items() == sketch.get_maximum_map_capacity());
+  REQUIRE(sketch.get_current_map_capacity() == 48);
+  REQUIRE(sketch.get_maximum_error() == 0);
+  sketch.update(48); // this is one too many
+  REQUIRE(sketch.get_current_map_capacity() == 48);
+  REQUIRE(sketch.get_num_active_items() <= 48);
+  REQUIRE(sketch.get_maximum_error() > 0);
+}
+
 TEST_CASE("frequent items: bytes and stream deserialization agree after a purge", "[frequent_items_sketch]") {
   // the map is rebuilt at the size the items need, as in the Java implementation
   frequent_items_sketch<uint64_t> sketch(6);
