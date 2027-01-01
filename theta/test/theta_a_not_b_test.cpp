@@ -21,9 +21,29 @@
 
 #include <theta_a_not_b.hpp>
 
+#include <cstdint>
+#include <memory>
 #include <stdexcept>
+#include <vector>
 
 namespace datasketches {
+
+// counts allocations
+static int a_not_b_num_allocations = 0;
+
+template<typename T>
+struct a_not_b_counting_allocator {
+  using value_type = T;
+  a_not_b_counting_allocator() = default;
+  template<typename U> a_not_b_counting_allocator(const a_not_b_counting_allocator<U>&) {}
+  T* allocate(size_t n) {
+    ++a_not_b_num_allocations;
+    return std::allocator<T>().allocate(n);
+  }
+  void deallocate(T* p, size_t n) { std::allocator<T>().deallocate(p, n); }
+  template<typename U> bool operator==(const a_not_b_counting_allocator<U>&) const { return true; }
+  template<typename U> bool operator!=(const a_not_b_counting_allocator<U>&) const { return false; }
+};
 
 TEST_CASE("theta a-not-b: empty", "[theta_a_not_b]") {
   theta_a_not_b a_not_b;
@@ -285,6 +305,37 @@ TEST_CASE("theta a-not-b: issue #152", "[theta_a_not_b]") {
   REQUIRE_FALSE(result.is_empty());
   REQUIRE(result.is_estimation_mode());
   REQUIRE(result.get_estimate() == Approx(5000).margin(5000 * 0.03));
+}
+
+TEST_CASE("theta a-not-b: unordered gives the same result as ordered", "[theta_a_not_b]") {
+  theta_a_not_b a_not_b;
+  auto a = update_theta_sketch::builder().build();
+  auto b = update_theta_sketch::builder().build();
+  for (int n = 1; n <= 1000; ++n) { // exact mode, every number of entries in B
+    a.update(2 * n);
+    b.update(3 * n);
+    const auto expected = a_not_b.compute(a.compact(), b.compact());
+    const auto result = a_not_b.compute(a.compact(false), b.compact(false));
+    REQUIRE(result.get_num_retained() == static_cast<uint32_t>(n - n / 3));
+    REQUIRE(result.get_theta64() == expected.get_theta64());
+    REQUIRE(std::vector<uint64_t>(result.begin(), result.end()) == std::vector<uint64_t>(expected.begin(), expected.end()));
+  }
+}
+
+TEST_CASE("theta a-not-b: unordered builds the hash table once", "[theta_a_not_b]") {
+  using allocator = a_not_b_counting_allocator<uint64_t>;
+  auto b = update_theta_sketch_alloc<allocator>::builder().build();
+  theta_a_not_b_alloc<allocator> a_not_b;
+  b.update(1); // a compact sketch with one entry is always ordered
+  for (int n = 2; n <= 1000; ++n) {
+    b.update(n);
+    const auto compact = b.compact(false);
+    a_not_b_num_allocations = 0;
+    const auto result = a_not_b.compute(compact, compact);
+    // the result has no entries, so the table is the only allocation
+    REQUIRE(a_not_b_num_allocations == 1);
+    REQUIRE(result.get_num_retained() == 0);
+  }
 }
 
 } /* namespace datasketches */
