@@ -224,8 +224,18 @@ void ebpps_sketch<T, A>::internal_merge(O&& sk) {
 
   const double final_cum_wt = cumulative_wt_ + sk.cumulative_wt_;
   const double new_wt_max = std::max(wt_max_, sk.wt_max_);
-  k_ = std::min(k_, sk.k_);
   const uint64_t new_n = n_ + sk.n_;
+
+  if (sk.k_ < k_) {
+    k_ = sk.k_;
+    // Inserting sk's items below also downsamples to the smaller k.
+    // An empty sk has no items to insert, so downsample here.
+    if (sk.is_empty()) {
+      const double new_rho = std::min(1.0 / wt_max_, k_ / cumulative_wt_);
+      sample_.downsample(new_rho / rho_);
+      rho_ = new_rho;
+    }
+  }
 
   // Insert sk's items with the cumulative weight
   // split between the input items. We repeat the same process
