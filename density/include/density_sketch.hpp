@@ -136,7 +136,10 @@ public:
 
   /**
    * Density estimate at a given point
+   * @param point given point
    * @return density estimate at a given point
+   * @throw std::runtime_error if the sketch is empty
+   * @throw std::invalid_argument if the size of the point is not equal to the dimension of the sketch
    */
   T get_estimate(const std::vector<T>& point) const;
 
