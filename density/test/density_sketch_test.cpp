@@ -50,6 +50,16 @@ TEST_CASE("density sketch: one item", "[density_sketch]") {
   REQUIRE(sketch.get_estimate({1, 1, 1}) < 0.05);
 }
 
+TEST_CASE("density sketch: estimate checks the dimension of the point", "[density_sketch]") {
+  density_sketch<double> sketch(10, 2);
+  sketch.update(std::vector<double>{0, 0});
+  sketch.update(std::vector<double>{100, 0});
+  REQUIRE_THROWS_AS(sketch.get_estimate({0}), std::invalid_argument);
+  REQUIRE_THROWS_AS(sketch.get_estimate({0, 0, 0}), std::invalid_argument);
+  REQUIRE_THROWS_AS(sketch.get_estimate(std::vector<double>{}), std::invalid_argument);
+  REQUIRE(sketch.get_estimate({0, 0}) == 0.5);
+}
+
 TEST_CASE("density sketch: merge", "[density_sketch]") {
   density_sketch<float> sketch1(10, 4);
   sketch1.update(std::vector<float>({0, 0, 0, 0}));
