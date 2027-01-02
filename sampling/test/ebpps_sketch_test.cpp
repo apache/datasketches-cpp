@@ -261,6 +261,75 @@ TEST_CASE("ebpps sketch: merge small into large", "[ebpps_sketch]") {
   REQUIRE(sk1.get_cumulative_weight() == Approx(1.7 * k).margin(EPS));
 }
 
+TEST_CASE("ebpps sketch: merge into an empty sketch with a smaller k", "[ebpps_sketch]") {
+  const uint32_t small_k = 3;
+  const bool weighted = GENERATE(false, true);
+  const bool rvalue = GENERATE(false, true);
+
+  ebpps_sketch<int> sk(10);
+  for (int i = 0; i < 100; ++i) sk.update(i, weighted ? 1.0 + i % 4 : 1.0);
+  const double total_wt = sk.get_cumulative_weight();
+
+  ebpps_sketch<int> target(small_k);
+  if (rvalue) {
+    target.merge(ebpps_sketch<int>(sk));
+  } else {
+    target.merge(sk);
+    // the lvalue argument is unchanged
+    REQUIRE(sk.get_k() == 10);
+    REQUIRE(sk.get_c() == Approx(10).margin(EPS));
+  }
+
+  REQUIRE(target.get_k() == small_k);
+  REQUIRE(target.get_n() == 100);
+  REQUIRE(target.get_cumulative_weight() == total_wt);
+  REQUIRE(target.get_c() == Approx(small_k).margin(EPS));
+  REQUIRE(target.get_result().size() <= small_k);
+
+  auto bytes = target.serialize();
+  REQUIRE(bytes.size() == target.get_serialized_size_bytes());
+  auto from_bytes = ebpps_sketch<int>::deserialize(bytes.data(), bytes.size());
+  REQUIRE(from_bytes.serialize() == bytes);
+
+  std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+  target.serialize(ss);
+  auto from_stream = ebpps_sketch<int>::deserialize(ss);
+  REQUIRE(from_stream.serialize() == bytes);
+
+  // further updates work on the merged sketch and on the deserialized one
+  for (int i = 100; i < 120; ++i) {
+    target.update(i, 2.0);
+    from_bytes.update(i, 2.0);
+    REQUIRE(target.get_c() == Approx(small_k).margin(EPS));
+    REQUIRE(from_bytes.get_c() == Approx(small_k).margin(EPS));
+  }
+  REQUIRE(target.get_n() == 120);
+  REQUIRE(target.get_cumulative_weight() == Approx(total_wt + 40.0).margin(EPS));
+}
+
+TEST_CASE("ebpps sketch: merge into an empty sketch keeps a sample that fits", "[ebpps_sketch]") {
+  // not full: one heavy item limits C to 14 / 10, which is below the smaller k
+  ebpps_sketch<int> sk(10);
+  sk.update(0, 10.0);
+  for (int i = 1; i < 5; ++i) sk.update(i, 1.0);
+  const auto items = sk.items_to_string();
+
+  ebpps_sketch<int> smaller(3);
+  smaller.merge(sk);
+  REQUIRE(smaller.get_k() == 3);
+  REQUIRE(smaller.get_c() == sk.get_c());
+  REQUIRE(smaller.items_to_string() == items);
+
+  // full, with equal and larger k
+  const ebpps_sketch<int> full = create_unweighted_sketch(10, 100);
+  for (uint32_t k : {10u, 20u}) {
+    ebpps_sketch<int> target(k);
+    target.merge(full);
+    REQUIRE(target.get_k() == 10);
+    REQUIRE(target.serialize() == full.serialize());
+  }
+}
+
 TEST_CASE("ebpps sketch: merge keeps the max weight", "[ebpps_sketch]") {
   const uint32_t k = 10;
   const uint64_t n = 1000;
